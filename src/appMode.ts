@@ -3,6 +3,7 @@
  *   ?app=pro      NutriCare Pro, réservée au nutritionniste
  *   ?app=patient  NutriCare, l'app de la personne suivie
  *   ?app=admin    espace administrateur (comptes nutritionnistes, codes d'accès, activité)
+ *   ?app=landing  la page de présentation, toujours (même connecté)
  *   ?app=demo     les deux espaces avec le bouton de bascule, données fictives, rien n'est envoyé au serveur
  *   sans paramètre : la page de présentation (landing), sauf si quelqu'un est déjà connecté
  *                    sur cet appareil : il retrouve alors directement son app.
@@ -32,6 +33,8 @@ function detect(): AppMode {
     }
     return fromUrl
   }
+  // ?app=landing : la présentation, même avec une session ouverte (rien n'est oublié).
+  if (fromUrl === 'landing') return 'landing'
   // Un lien d'invitation (?code=…) ouvre toujours l'app patient.
   if (params.has('code')) return 'patient'
   try {

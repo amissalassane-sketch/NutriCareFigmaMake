@@ -93,7 +93,7 @@ export default function MyPlan() {
         })}
       </ul>
 
-      <div className="mt-4 grid grid-cols-1 gap-3 lg:mt-6 lg:grid-cols-2 lg:gap-5">
+      <div className="mt-4 grid gap-gutter grid-cols-1 lg:mt-6 lg:grid-cols-2">
         <ul aria-label="Repas du jour" className="flex flex-col gap-3">
           {others.map((m) => (
             <MealCard
@@ -157,7 +157,7 @@ export function PlanMomentOptions({ moment }: { moment: OtherMoment }) {
         Prévue{many ? 's' : ''} par {state.nutritionist.name}.{many ? ' Choisissez celle qui vous va.' : ''}
       </p>
 
-      <ul className="mt-5 grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-5">
+      <ul className="mt-5 grid gap-gutter grid-cols-1 lg:grid-cols-2">
         {options.map((o) => (
           <li key={o.id} className="flex items-start gap-4 rounded-3xl bg-white p-4">
             <MealImage src={o.image} className="size-24 rounded-2xl sm:size-28" />

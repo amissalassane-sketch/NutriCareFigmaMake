@@ -151,7 +151,7 @@ export default function PatientFile() {
         </section>
       )}
 
-      <div className="grid grid-cols-1 gap-3 md:gap-5 lg:grid-cols-3">
+      <div className="grid gap-gutter grid-cols-1 lg:grid-cols-3">
         {/* Habitudes */}
         <section aria-labelledby="habits" className="rounded-2xl bg-lemon p-4 md:rounded-3xl md:p-6">
           <div className="flex items-baseline justify-between gap-2">

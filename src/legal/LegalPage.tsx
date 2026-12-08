@@ -252,7 +252,7 @@ export default function LegalPage({ page }: { page: Page }) {
     window.scrollTo({ top: 0 })
   }, [page])
   return (
-    <div className="min-h-dvh bg-canvas">
+    <div className="min-h-svh bg-canvas">
       <header className="pt-safe border-b border-line bg-canvas">
         <div className="mx-auto flex h-16 max-w-[880px] items-center justify-between gap-4 px-4 md:px-8">
           <a href={HOME} aria-label="Accueil NutriCare">

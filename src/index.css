@@ -51,17 +51,62 @@
   }
 }
 
-/* Zones sûres : sous 768 px, 54 px sous l'encoche et 34 px sous la barre d'onglets */
-@utility pt-safe {
-  padding-top: max(16px, env(safe-area-inset-top));
-  @media (width < 768px) {
-    padding-top: max(54px, env(safe-area-inset-top));
+/*
+  Grille.
+  Téléphone : marges 20 px, gouttière 16 px (grille iPhone 393 px).
+  Ordinateur (768 px et plus) : marges 24 px, gouttière 16 px, menu latéral 240 px.
+  Les zones sûres viennent de l'appareil (encoche, barre d'accueil), jamais d'une valeur inventée :
+  dans le navigateur elles valent 0, dans l'app installée elles valent la vraie hauteur.
+*/
+:root {
+  --page-x: 20px;
+  --gutter: 16px;
+  --sidebar: 240px;
+  --nav-h: 64px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  @media (width >= 768px) {
+    --page-x: 24px;
   }
 }
+
+@utility px-page {
+  padding-left: max(var(--page-x), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--page-x), env(safe-area-inset-right, 0px));
+}
+@utility gap-gutter {
+  gap: var(--gutter);
+}
+@utility pt-safe {
+  padding-top: calc(16px + var(--safe-top));
+}
 @utility pb-safe {
-  padding-bottom: max(8px, env(safe-area-inset-bottom));
+  padding-bottom: calc(16px + var(--safe-bottom));
+}
+/* Espace sous le contenu pour qu'il ne passe jamais sous la barre du bas */
+@utility pb-nav {
+  padding-bottom: calc(var(--nav-h) + 48px + var(--safe-bottom));
+}
+
+@layer base {
+  html {
+    /* La barre de défilement garde sa place : rien ne se décale d'une page à l'autre (ordinateur) */
+    scrollbar-gutter: stable;
+    /* Pas d'effet élastique qui ferait bouger les barres fixes (app installée) */
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    overscroll-behavior-y: none;
+    min-height: 100svh;
+  }
+  /* iPhone : un champ de moins de 16 px fait zoomer toute la page à la saisie */
   @media (width < 768px) {
-    padding-bottom: max(34px, env(safe-area-inset-bottom));
+    input,
+    select,
+    textarea {
+      font-size: max(16px, 1em) !important;
+    }
   }
 }
 
@@ -105,6 +150,32 @@
   @media (prefers-reduced-motion: reduce) {
     .slide-dot,
     .slide-label {
+      transition: none;
+    }
+  }
+}
+
+/*
+  Barre de navigation du bas : une bosse et un rond citron glissent jusqu'à l'onglet choisi,
+  l'icône active monte dans le rond. --i : onglet actif, --n : nombre d'onglets.
+*/
+@layer components {
+  .nav-bump {
+    width: calc(100% / var(--n));
+    transform: translateX(calc(var(--i) * 100%));
+    transition: transform 420ms cubic-bezier(0.65, 0, 0.35, 1);
+    will-change: transform;
+  }
+  .nav-icon {
+    transition: transform 320ms cubic-bezier(0.65, 0, 0.35, 1), color 200ms;
+  }
+  .nav-item[aria-current='page'] .nav-icon {
+    transform: translateY(-24px);
+    transition-delay: 120ms;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .nav-bump,
+    .nav-icon {
       transition: none;
     }
   }

@@ -26,6 +26,7 @@ import History from './history/History'
 import Profile, { ChangePin } from './profile/Profile'
 import { dinnerImage, findPlanOption, todayFixedMeals, todaysMeal } from '../../state/demoData'
 import InstallCard from './InstallCard'
+import BottomNav from '../../components/ui/BottomNav'
 
 const nav: { tab: PatientTab; label: string; icon: LucideIcon }[] = [
   { tab: 'accueil', label: 'Accueil', icon: House },
@@ -65,7 +66,7 @@ function PlanPreparing() {
   ]
   return (
     <div className="mt-5 flex flex-1 flex-col">
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-5">
+      <div className="grid gap-gutter grid-cols-1 lg:grid-cols-2">
         <section className="rounded-[32px] bg-lemon p-6">
           <span className="flex size-16 items-center justify-center rounded-full bg-white text-pine">
             <Clock size={32} strokeWidth={2} aria-hidden />
@@ -138,7 +139,7 @@ function Home() {
   ]
 
   return (
-    <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-5">
+    <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-gutter">
       <button
         type="button"
         onClick={() => dispatch({ type: 'openPatientPage', page: 'options' })}
@@ -177,7 +178,7 @@ function Home() {
             </li>
           ))}
         </ul>
-        <div className="mt-3 grid grid-cols-2 gap-3">
+        <div className="mt-3 grid gap-gutter grid-cols-2">
           <SecondaryButton icon={Share2} label="Partager" onClick={() => openPage('share')} />
           <SecondaryButton icon={ChartColumn} label="Mon point" onClick={() => openPage('weekly')} />
         </div>
@@ -191,7 +192,10 @@ export default function PatientShell() {
   const { state, dispatch } = useAppState()
   const screen = state.ui.patientScreen
   const tab = state.ui.patientTab
-  const go = (t: PatientTab) => dispatch({ type: 'setPatientTab', tab: t })
+  const go = (t: PatientTab) => {
+    dispatch({ type: 'setPatientTab', tab: t })
+    window.scrollTo({ top: 0 })
+  }
   const patient = state.patients.find((p) => p.id === patientIdOf(state))
   const plan = state.plans.find((p) => p.patientId === patient?.id)
   const published = !!plan?.published
@@ -208,10 +212,10 @@ export default function PatientShell() {
   if (screen !== 'app') return <PatientEntry screen={screen} />
 
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas">
+    <div className="flex min-h-svh flex-col bg-canvas">
       {/* Barre du haut (ordinateur) */}
-      <header className="sticky top-0 z-10 hidden border-b border-line bg-canvas/95 backdrop-blur lg:block">
-        <div className="mx-auto flex h-20 max-w-[1264px] items-center gap-6 px-8">
+      <header className="sticky top-0 z-20 hidden border-b border-line bg-canvas lg:block">
+        <div className="px-page mx-auto flex h-20 w-full max-w-[1264px] items-center gap-6">
           <Logo />
           <nav aria-label="Menu principal" className="mx-auto flex items-center gap-2">
             {nav.map(({ tab: t, label, icon: Icon }) => {
@@ -236,8 +240,18 @@ export default function PatientShell() {
         </div>
       </header>
 
+      {/* Barre du haut (téléphone) : fixée, même hauteur sur chaque onglet */}
+      {showBottomNav && (
+        <header className="pt-safe sticky top-0 z-20 bg-canvas lg:hidden">
+          <div className="px-page flex h-14 items-center justify-between gap-4">
+            <Logo />
+            <ProfileButton />
+          </div>
+        </header>
+      )}
+
       <main
-        className={`pt-safe mx-auto flex w-full max-w-[1264px] flex-1 flex-col px-6 lg:px-8 lg:pb-12 lg:pt-10 ${showBottomNav ? 'pb-32' : 'pb-safe'}`}
+        className={`px-page mx-auto flex w-full max-w-[1264px] flex-1 flex-col lg:pb-12 lg:pt-10 ${showBottomNav ? 'pb-nav pt-4' : 'pt-safe pb-safe'}`}
       >
         {subPage === 'options' && <MealOptions />}
         {subPage === 'detail' && <OptionDetail />}
@@ -251,13 +265,6 @@ export default function PatientShell() {
         {planMoment && <PlanMomentOptions moment={planMoment} />}
         {!subPage && !planMoment && (
           <>
-            {tab === 'accueil' && (
-              <div className="mb-4 flex items-center justify-between gap-4 lg:hidden">
-                <Logo />
-                <ProfileButton />
-              </div>
-            )}
-
             <h1 className="text-[34px] text-ink lg:text-[40px]">
               {tab === 'accueil' ? `Bonjour ${firstName}` : nav.find((n) => n.tab === tab)?.label}
             </h1>
@@ -284,26 +291,13 @@ export default function PatientShell() {
 
       {/* Barre de navigation du bas (téléphone) */}
       {showBottomNav && (
-        <nav
-          aria-label="Menu principal"
-          className="pb-safe fixed inset-x-0 bottom-0 z-10 grid grid-cols-3 border-t border-line bg-white px-2 pt-3 lg:hidden"
-        >
-          {nav.map(({ tab: t, label, icon: Icon }) => {
-            const active = tab === t
-            return (
-              <button
-                key={t}
-                type="button"
-                aria-current={active ? 'page' : undefined}
-                onClick={() => go(t)}
-                className={`flex min-w-0 flex-col items-center gap-1 pb-1 text-[15px] ${active ? 'font-bold text-ink' : 'text-muted'}`}
-              >
-                <Icon size={24} strokeWidth={2} aria-hidden />
-                <span className="max-w-full truncate">{label}</span>
-              </button>
-            )
-          })}
-        </nav>
+        <BottomNav
+          label="Menu principal"
+          className="lg:hidden"
+          items={nav.map((n) => ({ key: n.tab, label: n.label, icon: n.icon }))}
+          active={tab}
+          onSelect={go}
+        />
       )}
     </div>
   )

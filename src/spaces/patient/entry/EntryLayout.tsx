@@ -12,14 +12,14 @@ type Props = {
 /** Mise en page des écrans d'entrée : retour, étape, barre de progression, action en bas. */
 export default function EntryLayout({ onBack, step, children, footer }: Props) {
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas">
-      <div className="pt-safe px-6 lg:px-8 lg:pt-6">
+    <div className="flex min-h-svh flex-col bg-canvas">
+      <div className="pt-safe px-page lg:pt-6">
         <span className="hidden lg:block">
           <Logo />
         </span>
       </div>
 
-      <div className="pb-safe mx-auto flex w-full max-w-[480px] flex-1 flex-col px-6 lg:pt-8">
+      <div className="pb-safe mx-auto flex w-full max-w-[480px] flex-1 flex-col px-page lg:pt-8">
         {(onBack || step) && (
           <div className="mt-4 flex h-11 items-center justify-between">
             {onBack ? (

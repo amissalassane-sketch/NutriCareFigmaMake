@@ -89,9 +89,9 @@ export default function Invite() {
           <PillButton onClick={() => dispatch({ type: 'setNutritionistTab', tab: 'profil' })}>Compléter ma fiche</PillButton>
         </p>
       )}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+      <div className="grid gap-gutter grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
         <section className="flex flex-col gap-5 rounded-3xl bg-canvas p-5 md:p-6">
-          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <div className="grid gap-gutter grid-cols-1 sm:grid-cols-2">
             <Field label="Prénom" name="given-name" autoComplete="off" value={givenName} onChange={(e) => setGivenName(e.target.value)} placeholder="Ex. Awa" disabled={!!addedId} />
             <Field label="Initiale du nom" name="last-initial" autoComplete="off" value={lastInitial} onChange={(e) => setLastInitial(e.target.value.replace(/[^A-Za-zÀ-ÿ]/g, '').slice(0, 1))} placeholder="Ex. S" disabled={!!addedId} />
           </div>

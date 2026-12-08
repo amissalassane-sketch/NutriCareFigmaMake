@@ -10,6 +10,9 @@ export type LegalPage = keyof typeof LEGAL_PAGES
 
 export const legalHref = (page: LegalPage) => `${import.meta.env.BASE_URL}${page}`
 
+/** Page de présentation, même quand une session est ouverte sur l'appareil. */
+export const landingHref = `${import.meta.env.BASE_URL}?app=landing`
+
 /** La page légale demandée par l'adresse, ou null. */
 export function currentLegalPage(): LegalPage | null {
   const path = window.location.pathname.replace(import.meta.env.BASE_URL, '').replace(/\/$/, '')

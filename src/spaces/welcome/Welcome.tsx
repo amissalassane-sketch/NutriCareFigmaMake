@@ -10,11 +10,11 @@ const img = (name: string) => `${import.meta.env.BASE_URL}images/${name}`
 export default function Welcome() {
   const { dispatch } = useAppState()
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas">
-      <header className="pt-safe flex items-center justify-between gap-4 px-6 lg:px-8 lg:pt-6">
+    <div className="flex min-h-svh flex-col bg-canvas">
+      <header className="pt-safe flex items-center justify-between gap-4 px-page lg:pt-6">
         <Logo />
       </header>
-      <main className="pb-safe mx-auto grid w-full max-w-[1200px] flex-1 grid-cols-1 gap-8 px-6 pt-6 lg:grid-cols-2 lg:items-center lg:gap-16 lg:px-8 lg:pb-12">
+      <main className="pb-safe mx-auto grid w-full max-w-[1200px] flex-1 grid-cols-1 gap-8 px-page pt-6 lg:grid-cols-2 lg:items-center lg:gap-16 lg:px-8 lg:pb-12">
         <div className="flex aspect-[4/4.2] items-center justify-center rounded-[32px] bg-lemon p-8 lg:aspect-square">
           <img src={img('option-1-plat.jpg')} alt="Plats béninois : sauces, akassa, plantain et poulet" className="aspect-square w-full max-w-[420px] rounded-full object-cover" />
         </div>

@@ -15,7 +15,7 @@ const img = (name: string) => `${import.meta.env.BASE_URL}images/${name}`
 
 function AuthLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col bg-white md:flex-row md:p-3">
+    <div className="flex min-h-svh flex-col bg-white md:flex-row md:p-3">
       <aside className="relative hidden w-[44%] max-w-[560px] shrink-0 flex-col overflow-hidden rounded-3xl bg-lemon p-8 md:flex">
         <Logo />
         <h2 className="mt-10 text-[40px] leading-[1.1] text-ink">Suivez vos patients entre deux consultations.</h2>
@@ -25,10 +25,10 @@ function AuthLayout({ children }: { children: ReactNode }) {
         <img src={img('option-1-plat.jpg')} alt="" className="mt-auto ml-auto aspect-square w-[70%] max-w-[340px] translate-x-6 translate-y-6 rounded-full object-cover" />
       </aside>
       <div className="flex flex-1 flex-col">
-        <header className="pt-safe px-6 md:hidden">
+        <header className="pt-safe px-page md:hidden">
           <Logo />
         </header>
-        <main className="pb-safe mx-auto flex w-full max-w-[520px] flex-1 flex-col justify-center px-6 py-8">{children}</main>
+        <main className="pb-safe mx-auto flex w-full max-w-[520px] flex-1 flex-col justify-center px-page py-8">{children}</main>
       </div>
     </div>
   )
@@ -225,13 +225,13 @@ function Signup() {
         </p>
       </div>
       <Field label="Code d'accès" name="access-code" autoComplete="one-time-code" autoCapitalize="characters" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} placeholder="XXXX-XXXX" className="!bg-canvas font-bold tracking-[0.15em]" />
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+      <div className="grid gap-gutter grid-cols-1 sm:grid-cols-2">
         <Field label="Nom affiché aux patients" name="signup-name" autoComplete="name" value={form.name} onChange={set('name')} placeholder="Ex. Dr Awa Houngbo" className="!bg-canvas" />
         <Field label="Titre" name="signup-role" autoComplete="organization-title" value={form.role} onChange={set('role')} className="!bg-canvas" />
       </div>
       <Field label="Adresse e-mail (pour vous connecter)" name="signup-email" type="email" autoComplete="email" inputMode="email" value={form.email} onChange={set('email')} className="!bg-canvas" />
       <Field label="Numéro WhatsApp du cabinet" name="signup-phone" type="tel" autoComplete="tel" inputMode="tel" value={form.officePhone} onChange={set('officePhone')} hint={PHONE_HINT} className="!bg-canvas" />
-      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+      <div className="grid gap-gutter grid-cols-1 sm:grid-cols-2">
         <Field label="Cabinet" name="signup-cabinet" autoComplete="organization" value={form.cabinet} onChange={set('cabinet')} placeholder="Ex. Cabinet Santé Plus" className="!bg-canvas" />
         <Field label="Ville ou quartier" name="signup-address" autoComplete="address-level2" value={form.address} onChange={set('address')} placeholder="Ex. Cotonou, Fidjrossè" className="!bg-canvas" />
       </div>

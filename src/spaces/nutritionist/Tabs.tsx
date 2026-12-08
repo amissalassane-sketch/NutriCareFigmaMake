@@ -58,7 +58,7 @@ export function Plans() {
         <h2 id="templates" className="text-[22px] text-ink">
           Modèles
         </h2>
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-5">
+        <div className="grid gap-gutter grid-cols-1 md:grid-cols-3">
           {templates.map((t) => (
             <div key={t.name} className="flex flex-col gap-3 rounded-3xl bg-canvas p-5">
               <p className="font-title text-[19px] font-semibold text-ink">{t.name}</p>
@@ -120,7 +120,7 @@ export function Appointments() {
           <Plus size={18} aria-hidden /> Ajouter un rendez-vous
         </PillButton>
       </PageTitle>
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+      <div className="grid gap-gutter grid-cols-1 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
         <Panel aria-label="Agenda de la semaine">
           <div className="flex items-center justify-between">
             <button type="button" aria-label="Semaine précédente" onClick={() => setOffset(offset - 1)} className="flex size-10 items-center justify-center rounded-full bg-white">
