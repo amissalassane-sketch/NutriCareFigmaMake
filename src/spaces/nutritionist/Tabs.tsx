@@ -5,6 +5,7 @@ import PrimaryButton from '../../components/ui/PrimaryButton'
 import SecondaryButton from '../../components/ui/SecondaryButton'
 import Switch from '../../components/ui/Switch'
 import { ChoiceChip } from '../patient/meals/MealFlow'
+import { auth } from '../../services/session'
 import { useAppState } from '../../state/AppStateProvider'
 import { demoNow, shortDate, weekStart } from '../../state/demoData'
 import { difficultyCounts, getPatient, latestCheck, planStatus, weekPercent, weightText } from '../../state/followUp'
@@ -293,7 +294,10 @@ export function NutritionistProfile() {
         </Panel>
       </div>
       <div className="md:max-w-[320px]">
-        <SecondaryButton icon={LogOut} label="Se déconnecter" className="bg-canvas text-ink" onClick={() => dispatch({ type: 'nutritionistAuth', screen: 'login' })} />
+        <SecondaryButton icon={LogOut} label="Se déconnecter" className="bg-canvas text-ink" onClick={() => {
+            void auth.logout()
+            dispatch({ type: 'nutritionistAuth', screen: 'login' })
+          }} />
       </div>
     </>
   )

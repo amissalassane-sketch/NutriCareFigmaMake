@@ -7,6 +7,7 @@ import PrimaryButton from '../../../components/ui/PrimaryButton'
 import SecondaryButton from '../../../components/ui/SecondaryButton'
 import { patientIdOf, useAppState, type PatientScreen } from '../../../state/AppStateProvider'
 import { APP_MODE } from '../../../appMode'
+import { ApiError, auth } from '../../../services/session'
 import { initials, maskPhone, type LinkRequestReason } from '../../../state/demoData'
 import CodeCells, { CODE_LENGTH } from './CodeCells'
 import EntryLayout, { EntryTitle, TextLink } from './EntryLayout'
@@ -23,9 +24,19 @@ function codeFromLink(sent: string) {
 function usePatient() {
   const { state, dispatch } = useAppState()
   // Écrans B à E : le patient choisi par son code. Sur l'écran A, aucun patient n'est encore connu dans l'app patient.
-  const patient = state.patients.find((p) => p.id === patientIdOf(state))!
+  const identity = state.access.identity
+  const known = state.patients.find((p) => p.id === patientIdOf(state))
+  // Avant la première synchronisation, l'app patient ne connaît que l'identité renvoyée pour le code.
+  const patient = (known ??
+    (identity && {
+      id: patientIdOf(state),
+      name: identity.name,
+      goal: identity.goal,
+      phone: identity.phone,
+      inviteCode: identity.code,
+    }))!
   const go = (screen: PatientScreen) => dispatch({ type: 'goPatientScreen', screen })
-  return { state, dispatch, patient, go, doctor: state.nutritionist.name }
+  return { state, dispatch, patient, go, doctor: identity?.doctor ?? state.nutritionist.name }
 }
 
 function Avatar({ name, size = 'md' }: { name: string; size?: 'md' | 'lg' }) {
@@ -50,13 +61,35 @@ function InviteCodeScreen({ invalid }: { invalid: boolean }) {
   const firstRef = useRef<HTMLInputElement | null>(null)
   const value = code.join('')
   const complete = value.length === CODE_LENGTH
+  const [busy, setBusy] = useState(false)
+  const [netError, setNetError] = useState<string | null>(null)
 
-  const submit = () => {
-    if (!complete) return
-    // Le code désigne le patient : n'importe quel patient invité ou suivi, jamais un suivi terminé.
-    const match = state.patients.find((p) => p.inviteCode === value && p.status !== 'termine')
-    if (match) dispatch({ type: 'selectPatient', patientId: match.id })
-    else go('invite-invalid')
+  const submit = async () => {
+    if (!complete || busy) return
+    if (APP_MODE !== 'patient') {
+      // Démo : le code désigne un patient des données de démo. Jamais un suivi terminé.
+      const match = state.patients.find((p) => p.inviteCode === value && p.status !== 'termine')
+      if (match) dispatch({ type: 'selectPatient', patientId: match.id })
+      else go('invite-invalid')
+      return
+    }
+    // App patient : c'est le serveur qui reconnaît le code.
+    setBusy(true)
+    setNetError(null)
+    try {
+      const found = await auth.checkCode(value)
+      dispatch({
+        type: 'selectPatient',
+        patientId: found.patientId,
+        identity: { code: value, name: found.name, goal: found.goal, phone: found.phone, doctor: found.doctor },
+        screen: found.hasPin ? 'login' : 'identity',
+      })
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) go('invite-invalid')
+      else setNetError(e instanceof Error ? e.message : 'Erreur inattendue. Réessayez.')
+    } finally {
+      setBusy(false)
+    }
   }
   const retry = () => {
     setCode(Array(CODE_LENGTH).fill(''))
@@ -75,7 +108,7 @@ function InviteCodeScreen({ invalid }: { invalid: boolean }) {
           </>
         ) : (
           <>
-            <PrimaryButton icon={ArrowRight} label="Continuer" onClick={submit} disabled={!complete} />
+            <PrimaryButton icon={ArrowRight} label={busy ? 'Vérification…' : 'Continuer'} onClick={submit} disabled={!complete || busy} />
             <TextLink label="Je n'ai pas de code" onClick={() => go('request-link')} />
           </>
         )
@@ -97,6 +130,11 @@ function InviteCodeScreen({ invalid }: { invalid: boolean }) {
         />
       </div>
 
+      {netError && (
+        <p role="alert" className="mt-5 rounded-2xl bg-peach p-4 text-[16px] text-clay">
+          {netError}
+        </p>
+      )}
       {invalid ? (
         <div role="alert" className="mt-5 flex gap-3 rounded-2xl bg-peach p-4 text-[16px] text-clay">
           <Info size={24} strokeWidth={2} aria-hidden className="shrink-0 text-pine" />
@@ -193,13 +231,30 @@ function IdentityScreen() {
 
 /** C · Choisir un code PIN. */
 function PinCreateScreen() {
-  const { dispatch, go } = usePatient()
-  const { pin, push, pop } = usePin((value) => dispatch({ type: 'createPin', pin: value }))
+  const { state, dispatch, go } = usePatient()
+  const [error, setError] = useState<string | null>(null)
+  const { pin, push, pop, reset } = usePin(async (value) => {
+    if (APP_MODE === 'patient') {
+      // Le PIN est enregistré sur le serveur (chiffré), avec le code d'invitation.
+      try {
+        await auth.claim(state.access.identity?.code ?? '', value)
+      } catch (e) {
+        reset()
+        return setError(e instanceof Error ? e.message : 'Erreur inattendue. Réessayez.')
+      }
+    }
+    dispatch({ type: 'createPin', pin: value })
+  })
 
   return (
     <EntryLayout step={3} onBack={() => go('identity')} footer={<PinPad onDigit={push} onDelete={pop} />}>
       <EntryTitle className="mt-5">Choisissez un code à 4 chiffres</EntryTitle>
       <p className="mt-3 text-[17px] text-muted">Il vous servira à ouvrir NutriCare. Évitez votre date de naissance.</p>
+      {error && (
+        <p role="alert" className="mt-4 rounded-2xl bg-peach p-4 text-[16px] text-clay">
+          {error}
+        </p>
+      )}
       <div className="mt-12">
         <PinDots length={pin.length} />
         <DesktopPinHint />
@@ -216,7 +271,23 @@ function LoginScreen() {
   const blocked = attemptsLeft === 0
   const firstName = patient.name.split(' ')[0]
 
-  const { pin, push, pop, reset } = usePin((value) => {
+  const [netError, setNetError] = useState<string | null>(null)
+  const { pin, push, pop, reset } = usePin(async (value) => {
+    if (APP_MODE === 'patient') {
+      // Le serveur vérifie le PIN et compte les essais.
+      try {
+        await auth.patient(patient.id, value)
+        dispatch({ type: 'changePin', pin: value })
+        return dispatch({ type: 'unlock' })
+      } catch (e) {
+        reset()
+        if (e instanceof ApiError && (e.status === 401 || e.status === 423)) {
+          dispatch({ type: 'pinFailed', attemptsLeft: Number(e.data.attemptsLeft ?? 0) })
+          return setError(true)
+        }
+        return setNetError(e instanceof Error ? e.message : 'Erreur inattendue. Réessayez.')
+      }
+    }
     if (value === savedPin) return dispatch({ type: 'unlock' })
     dispatch({ type: 'pinFailed' })
     setError(true)
@@ -225,10 +296,13 @@ function LoginScreen() {
 
   const type = (d: string) => {
     setError(false)
+    setNetError(null)
     push(d)
   }
 
-  const message = blocked
+  const message = netError
+    ? netError
+    : blocked
     ? 'Code bloqué. Demandez un nouveau lien.'
     : error
       ? `Code incorrect. Il vous reste ${attemptsLeft} essai${attemptsLeft > 1 ? 's' : ''}.`
@@ -252,7 +326,7 @@ function LoginScreen() {
       <div className="mt-14 flex flex-col items-center text-center">
         <Avatar name={patient.name} size="lg" />
         <h1 className="mt-4 text-[34px] text-ink">Bon retour, {firstName}</h1>
-        <p role={error || blocked ? 'alert' : undefined} className={`mt-2 text-[17px] ${error || blocked ? 'text-clay' : 'text-muted'}`}>
+        <p role={error || blocked || netError ? 'alert' : undefined} className={`mt-2 text-[17px] ${error || blocked || netError ? 'text-clay' : 'text-muted'}`}>
           {message}
         </p>
         <div className="mt-4">

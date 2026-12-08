@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
 import { denormalize, normalize, supabaseTransport, syncOnce, type Store, type SyncedData } from '../services/sync'
 import { APP_MODE } from '../appMode'
+import { getToken, SESSION_EVENT } from '../services/session'
 import {
   demoNow,
   initialData,
@@ -48,6 +49,8 @@ export type PatientScreen = 'invite' | 'invite-invalid' | 'identity' | 'pin-crea
 /** Accès de cet appareil : quel patient y est connecté, et son PIN (gardé sur l'appareil). */
 export type PatientAccess = {
   patientId: string | null
+  /** Identité renvoyée par le serveur pour le code entré, avant la première synchronisation. */
+  identity?: { code: string; name: string; goal: string; phone: string; doctor: string }
   registered: boolean
   pin: string | null
   attemptsLeft: number
@@ -98,10 +101,10 @@ type Action =
   | { type: 'setNutritionistTab'; tab: NutritionistTab }
   | { type: 'setPatientTab'; tab: PatientTab }
   | { type: 'goPatientScreen'; screen: PatientScreen }
-  | { type: 'selectPatient'; patientId: string }
+  | { type: 'selectPatient'; patientId: string; identity?: PatientAccess['identity']; screen?: PatientScreen }
   | { type: 'acceptIdentity' }
   | { type: 'createPin'; pin: string }
-  | { type: 'pinFailed' }
+  | { type: 'pinFailed'; attemptsLeft?: number }
   | { type: 'unlock' }
   | { type: 'lock' }
   | { type: 'addLinkRequest'; patientId: string; reason: LinkRequestReason }
@@ -308,8 +311,16 @@ function reducer(state: AppState, action: Action): AppState {
       // Code d'invitation reconnu : cet appareil devient celui de ce patient.
       return {
         ...state,
-        access: { patientId: action.patientId, registered: false, pin: null, attemptsLeft: MAX_PIN_ATTEMPTS, consentAt: null },
-        ui: { ...state.ui, patientScreen: 'identity' },
+        access: {
+          patientId: action.patientId,
+          identity: action.identity,
+          // Compte qui a déjà un PIN (nouvel appareil) : on passe directement à la reconnexion.
+          registered: action.screen === 'login',
+          pin: null,
+          attemptsLeft: MAX_PIN_ATTEMPTS,
+          consentAt: null,
+        },
+        ui: { ...state.ui, patientScreen: action.screen ?? 'identity' },
       }
     case 'acceptIdentity':
       return { ...state, access: { ...state.access, consentAt: now() }, ui: { ...state.ui, patientScreen: 'pin-create' } }
@@ -328,7 +339,10 @@ function reducer(state: AppState, action: Action): AppState {
       }
     }
     case 'pinFailed':
-      return { ...state, access: { ...state.access, attemptsLeft: Math.max(0, state.access.attemptsLeft - 1) } }
+      return {
+        ...state,
+        access: { ...state.access, attemptsLeft: action.attemptsLeft ?? Math.max(0, state.access.attemptsLeft - 1) },
+      }
     case 'unlock':
       return {
         ...state,
@@ -447,12 +461,10 @@ function loadState(): AppState {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     if (!raw) return initialState
     const saved = JSON.parse(raw) as Partial<AppState>
-    return {
-      ...initialState,
-      ...saved,
-      access: { ...initialState.access, ...saved.access },
-      ui: { ...initialState.ui, ...saved.ui, ...(APP_MODE === 'demo' ? {} : { view: initialState.ui.view }) },
-    }
+    const ui = { ...initialState.ui, ...saved.ui, ...(APP_MODE === 'demo' ? {} : { view: initialState.ui.view }) }
+    // Arrivée par un lien d'invitation : on repart de l'écran du code, pas d'une erreur précédente.
+    if (new URLSearchParams(window.location.search).has('code') && ui.patientScreen === 'invite-invalid') ui.patientScreen = 'invite'
+    return { ...initialState, ...saved, access: { ...initialState.access, ...saved.access }, ui }
   } catch {
     return initialState
   }
@@ -523,6 +535,8 @@ export default function AppStateProvider({ children }: { children: ReactNode }) 
       again.current = true
       return
     }
+    // Sans session, rien n'est lu ni envoyé : le serveur refuserait. L'app reste en local.
+    if (!getToken()) return
     running.current = true
     try {
       do {
@@ -555,10 +569,28 @@ export default function AppStateProvider({ children }: { children: ReactNode }) 
     void runSync.current()
     const interval = window.setInterval(() => void runSync.current(), 10_000)
     const onFocus = () => void runSync.current()
+    // Nouvelle session (connexion, autre patient) : l'appareil reprend ce que le serveur lui montre.
+    const onSession = () => {
+      baseRef.current = {}
+      saveBase({})
+      if (!getToken()) return requireLogin()
+      void runSync.current()
+    }
+    // Session absente ou expirée dans les apps Pro et patient : retour à l'écran de connexion.
+    const requireLogin = () => {
+      if (APP_MODE === 'pro') dispatch({ type: 'nutritionistAuth', screen: 'login' })
+      if (APP_MODE === 'patient' && stateRef.current.access.patientId) dispatch({ type: 'lock' })
+    }
+    if (!getToken()) {
+      const { ui } = stateRef.current
+      if ((APP_MODE === 'pro' && ui.nutritionistScreen === 'in') || (APP_MODE === 'patient' && ui.patientScreen === 'app')) requireLogin()
+    }
     window.addEventListener('focus', onFocus)
+    window.addEventListener(SESSION_EVENT, onSession)
     return () => {
       window.clearInterval(interval)
       window.removeEventListener('focus', onFocus)
+      window.removeEventListener(SESSION_EVENT, onSession)
     }
   }, [])
 

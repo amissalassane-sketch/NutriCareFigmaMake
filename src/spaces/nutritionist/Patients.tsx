@@ -4,6 +4,7 @@ import Dialog from '../../components/ui/Dialog'
 import MealImage from '../../components/ui/MealImage'
 import PrimaryButton from '../../components/ui/PrimaryButton'
 import SecondaryButton from '../../components/ui/SecondaryButton'
+import { auth } from '../../services/session'
 import { useAppState } from '../../state/AppStateProvider'
 import { linkRequestReasons, type Patient } from '../../state/demoData'
 import {
@@ -293,13 +294,7 @@ function RenewLink({ patientId, requestId, onClose }: { patientId: string; reque
   const done = () => {
     if (p.status === 'invite') dispatch({ type: 'renewInvite', patientId, code, requestId })
   }
-  if (p.status !== 'invite') {
-    return (
-      <Dialog open title="Invitation déjà utilisée" onClose={onClose} actions={<SecondaryButton label="Fermer" className="text-ink" onClick={onClose} />}>
-        <p>Un nouveau code peut seulement être envoyé à un patient dont le statut est Invité.</p>
-      </Dialog>
-    )
-  }
+  if (p.status !== 'invite') return <UnlockAccess patientId={patientId} requestId={requestId} onClose={onClose} />
   return (
     <Dialog
       open
@@ -331,6 +326,49 @@ function RenewLink({ patientId, requestId, onClose }: { patientId: string; reque
       <p>L'ancien code ne marche plus. Ce nouveau code est valable 7 jours.</p>
       <CodeBoxes code={code} />
       <p className="mt-3 font-bold text-pine">{inviteLink(code)}</p>
+    </Dialog>
+  )
+}
+
+/** Patient déjà inscrit (PIN oublié ou bloqué) : on efface son PIN sur le serveur, il en choisit un nouveau avec son code. */
+function UnlockAccess({ patientId, requestId, onClose }: { patientId: string; requestId: string; onClose: () => void }) {
+  const { state, dispatch } = useAppState()
+  const p = state.patients.find((x) => x.id === patientId)!
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const message = `Bonjour ${firstName(p.name)}, votre accès NutriCare est débloqué. Ouvrez ce lien et choisissez un nouveau code PIN : ${inviteLink(p.inviteCode)}`
+  const unlock = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await auth.resetPin(patientId)
+      dispatch({ type: 'resolveLinkRequest', id: requestId })
+      window.open(waLink(p.phone, message), '_blank', 'noopener')
+      onClose()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Erreur inattendue. Réessayez.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog
+      open
+      title={`Débloquer l'accès de ${p.name}`}
+      onClose={onClose}
+      actions={
+        <>
+          <PrimaryButton icon={Send} label={busy ? 'Déblocage…' : 'Débloquer et envoyer sur WhatsApp'} disabled={busy} onClick={unlock} />
+          <SecondaryButton label="Annuler" className="text-ink" onClick={onClose} />
+        </>
+      }
+    >
+      <p>Son code PIN sera effacé. Avec son lien d'invitation, il en choisira un nouveau. Ses repas et son plan ne changent pas.</p>
+      {error && (
+        <p role="alert" className="mt-3 rounded-2xl bg-peach p-4 text-clay">
+          {error}
+        </p>
+      )}
     </Dialog>
   )
 }

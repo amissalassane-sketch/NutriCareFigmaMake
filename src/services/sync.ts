@@ -9,7 +9,7 @@
  *   3. on envoie uniquement les enregistrements modifiés ici.
  * Deux appareils qui modifient des enregistrements différents ne s'effacent donc plus.
  */
-import { projectId, publicAnonKey } from '../../utils/supabase/info'
+import { api } from './session'
 import type { AppData } from '../state/demoData'
 
 /** Collections synchronisées et la façon de reconnaître chaque enregistrement. */
@@ -143,13 +143,6 @@ export const isEmpty = (store: Store) => Object.values(store).every((m) => Objec
 
 /* ---------- Accès au serveur ---------- */
 
-const endpoint = `https://${projectId}.supabase.co/functions/v1/make-server-6873370d/store`
-const headers = {
-  Authorization: `Bearer ${publicAnonKey}`,
-  apikey: publicAnonKey,
-  'Content-Type': 'application/json',
-}
-
 export type Rejected = { c: string; k: string; error: string }
 export type Transport = {
   read: () => Promise<Store>
@@ -157,19 +150,16 @@ export type Transport = {
   write: (ops: Op[]) => Promise<Rejected[]>
 }
 
+/** Lit et écrit avec la session de cet appareil. Le serveur filtre selon qui est connecté. */
 export const supabaseTransport: Transport = {
   async read() {
-    const response = await fetch(endpoint, { headers })
-    if (!response.ok) throw new Error(`Lecture impossible (${response.status})`)
-    return ((await response.json()) as { store: Store }).store
+    return (await api<{ store: Store }>('/store')).store
   },
   async write(ops) {
     // Envoi par paquets pour rester sous la taille maximale d'une requête.
     const rejected: Rejected[] = []
     for (let i = 0; i < ops.length; i += 100) {
-      const response = await fetch(endpoint, { method: 'POST', headers, body: JSON.stringify({ ops: ops.slice(i, i + 100) }) })
-      if (!response.ok) throw new Error(`Écriture impossible (${response.status})`)
-      rejected.push(...(((await response.json()) as { rejected?: Rejected[] }).rejected ?? []))
+      rejected.push(...((await api<{ rejected?: Rejected[] }>('/store', { body: { ops: ops.slice(i, i + 100) } })).rejected ?? []))
     }
     return rejected
   },
