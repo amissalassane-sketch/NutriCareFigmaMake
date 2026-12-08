@@ -1,11 +1,11 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Bell, Check, ChevronRight, EyeOff, Lock, LogOut, Phone, User } from 'lucide-react'
 import Dialog from '../../../components/ui/Dialog'
 import PrimaryButton from '../../../components/ui/PrimaryButton'
 import SecondaryButton from '../../../components/ui/SecondaryButton'
 import Switch from '../../../components/ui/Switch'
 import { APP_MODE } from '../../../appMode'
-import { auth } from '../../../services/session'
+import { ApiError, auth } from '../../../services/session'
 import { useAppState, patientIdOf } from '../../../state/AppStateProvider'
 import { initials, shortDate } from '../../../state/demoData'
 import { BackButton } from '../meals/MealOptions'
@@ -187,15 +187,19 @@ export function ChangePin() {
   const [error, setError] = useState<string | null>(null)
   const back = () => dispatch({ type: 'openPatientPage', page: 'profile' })
 
+  // Hors démo, le code actuel n'est gardé nulle part sur le téléphone :
+  // on le retient le temps de l'écran, et c'est le serveur qui le vérifie à la fin.
+  const current = useRef('')
   const { pin, push, pop, reset } = usePin(async (value) => {
     reset()
     if (step === 'current') {
-      if (value !== state.access.pin) return setError('Code incorrect. Réessayez.')
+      if (APP_MODE !== 'patient' && value !== state.access.pin) return setError('Code incorrect. Réessayez.')
+      current.current = value
       setError(null)
       return setStep('new')
     }
     if (step === 'new') {
-      if (value === state.access.pin) return setError("C'est votre code actuel. Choisissez-en un autre.")
+      if (value === current.current) return setError("C'est votre code actuel. Choisissez-en un autre.")
       setError(null)
       setDraft(value)
       return setStep('confirm')
@@ -206,8 +210,17 @@ export function ChangePin() {
     }
     if (APP_MODE === 'patient') {
       try {
-        await auth.changePin(value)
+        await auth.changePin(value, current.current)
       } catch (e) {
+        if (e instanceof ApiError && e.status === 423) {
+          setError('Code bloqué après trop d\'essais. Demandez à votre nutritionniste de le débloquer.')
+          return setStep('current')
+        }
+        if (e instanceof ApiError && e.data.wrongCurrent) {
+          const left = Number(e.data.attemptsLeft ?? 0)
+          setError(`Code actuel incorrect. Encore ${left} essai${left > 1 ? 's' : ''}.`)
+          return setStep('current')
+        }
         setError(e instanceof Error ? e.message : 'Erreur inattendue. Réessayez.')
         return setStep('new')
       }
