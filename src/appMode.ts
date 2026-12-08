@@ -1,18 +1,28 @@
 /**
- * Quelle app afficher. Le même code donne deux apps :
+ * Quelle page afficher. Le même code donne :
  *   ?app=pro      NutriCare Pro, réservée au nutritionniste
  *   ?app=patient  NutriCare, l'app de la personne suivie
  *   ?app=demo     les deux espaces avec le bouton de bascule, données fictives, rien n'est envoyé au serveur
- * Sans paramètre : l'app patient. Le choix est retenu sur l'appareil : une fois ouverte avec ?app=patient,
- * l'app reste l'app patient même si on la rouvre sans le paramètre.
+ *   sans paramètre : la page de présentation (landing), sauf si quelqu'un est déjà connecté
+ *                    sur cet appareil : il retrouve alors directement son app.
  */
-export type AppMode = 'demo' | 'pro' | 'patient'
+export type AppMode = 'landing' | 'demo' | 'pro' | 'patient'
 
 const KEY = 'nutricare-app-mode'
-const valid = (v: string | null): v is AppMode => v === 'demo' || v === 'pro' || v === 'patient'
+const valid = (v: string | null): v is Exclude<AppMode, 'landing'> => v === 'demo' || v === 'pro' || v === 'patient'
+
+/** Même clé que services/session.ts : une session ouverte sur cet appareil. */
+const hasSession = (mode: string) => {
+  try {
+    return !!window.localStorage.getItem(`nutricare-session-${mode}-v1`)
+  } catch {
+    return false
+  }
+}
 
 function detect(): AppMode {
-  const fromUrl = new URLSearchParams(window.location.search).get('app')
+  const params = new URLSearchParams(window.location.search)
+  const fromUrl = params.get('app')
   if (valid(fromUrl)) {
     try {
       window.localStorage.setItem(KEY, fromUrl)
@@ -21,13 +31,15 @@ function detect(): AppMode {
     }
     return fromUrl
   }
+  // Un lien d'invitation (?code=…) ouvre toujours l'app patient.
+  if (params.has('code')) return 'patient'
   try {
     const saved = window.localStorage.getItem(KEY)
-    if (valid(saved)) return saved
+    if ((saved === 'pro' || saved === 'patient') && hasSession(saved)) return saved
   } catch {
     // Rien de retenu.
   }
-  return 'patient'
+  return 'landing'
 }
 
 export const APP_MODE: AppMode = detect()
