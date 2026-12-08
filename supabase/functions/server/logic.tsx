@@ -11,7 +11,7 @@ export type Kv = {
 };
 
 export type Session =
-  | { role: "pro"; nutritionistId: string; email?: string; exp: number }
+  | { role: "pro"; nutritionistId: string; email?: string; exp: number; v?: string }
   | { role: "patient"; patientId: string; exp: number };
 
 type Op = { c: string; k: string; v?: unknown };
@@ -131,6 +131,16 @@ export function createService(kv: Kv, now: () => number = Date.now, adminAccount
   const adminId = adminAccount?.nutritionistId ?? "";
   const isAdmin = (s: Session) => s.role === "pro" && !!adminId && s.nutritionistId === adminId;
 
+  /**
+   * Empreinte des secrets administrateur. Changer l'e-mail ou le mot de passe dans les secrets
+   * la change : toutes les sessions administrateur ouvertes avant cessent aussitôt de fonctionner.
+   */
+  let adminVersionCache: Promise<string> | null = null;
+  const adminVersion = () =>
+    (adminVersionCache ??= crypto.subtle
+      .digest("SHA-256", new TextEncoder().encode(`${adminEmail}\n${adminAccount?.password ?? ""}`))
+      .then((d) => hex(d).slice(0, 24)));
+
   async function readAll(): Promise<Store> {
     const rows = (await kv.getByPrefix(DATA)) as Row[];
     const store: Store = {};
@@ -154,6 +164,11 @@ export function createService(kv: Kv, now: () => number = Date.now, adminAccount
     const s = (await kv.get(SESSION + token)) as Session | null;
     if (!s || s.exp < now()) {
       if (s) await kv.del(SESSION + token);
+      throw new HttpError(401, "Session expirée");
+    }
+    // Session administrateur ouverte avec d'anciens identifiants : refusée.
+    if (isAdmin(s) && (s as { v?: string }).v !== (await adminVersion())) {
+      await kv.del(SESSION + token);
       throw new HttpError(401, "Session expirée");
     }
     return s;
@@ -182,7 +197,15 @@ export function createService(kv: Kv, now: () => number = Date.now, adminAccount
   }
 
   async function proSessionFor(account: any, email: string) {
-    const token = await newSession({ role: "pro", nutritionistId: account.nutritionistId, email });
+    const token = randomToken();
+    const session: Session = {
+      role: "pro",
+      nutritionistId: account.nutritionistId,
+      email,
+      exp: now() + SESSION_DAYS * 86_400_000,
+      ...(account.nutritionistId === adminId ? { v: await adminVersion() } : {}),
+    };
+    await kv.set(SESSION + token, session);
     const key = `${SESSION}by:${account.nutritionistId}`;
     const list = ((await kv.get(key)) as string[] | null) ?? [];
     // On garde les 20 dernières sessions connues (plusieurs appareils).
@@ -344,7 +367,12 @@ export function createService(kv: Kv, now: () => number = Date.now, adminAccount
       await checkRate("pro-ip", ip, MAX_PRO_FAILS_PER_IP);
       await checkRate("pro-mail", mail, MAX_PRO_FAILS_PER_EMAIL);
       if (mail === adminEmail) await ensureAdmin();
-      const account = await kv.get(PRO + mail);
+      let account = await kv.get(PRO + mail);
+      // Ancien e-mail administrateur (remplacé dans les secrets) : ce compte n'existe plus.
+      if (account && adminId && account.nutritionistId === adminId && mail !== adminEmail) {
+        await kv.del(PRO + mail);
+        account = null;
+      }
       if (!account || !sameText(await hashSecret(password, account.salt), account.hash)) {
         await countFail("pro-ip", ip);
         await countFail("pro-mail", mail);
@@ -457,7 +485,9 @@ export function createService(kv: Kv, now: () => number = Date.now, adminAccount
     async listAccess(token: string | null | undefined) {
       await adminSession(token);
       const codes = ((await kv.getByPrefix(ACCESS)) as any[]).filter(Boolean);
-      const accounts = ((await kv.getByPrefix(PRO)) as any[]).filter(Boolean);
+      const accounts = ((await kv.getByPrefix(PRO)) as any[]).filter(
+        (a) => a && !(a.nutritionistId === adminId && a.email !== adminEmail),
+      );
       const store = await readAll();
       const weekAgo = now() - 7 * 86_400_000;
       const time = (v: unknown) => (typeof v === "string" ? Date.parse(v) || 0 : 0);
