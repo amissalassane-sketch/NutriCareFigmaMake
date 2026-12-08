@@ -7,7 +7,8 @@ import Invite from './Invite'
 import PatientFile from './PatientFile'
 import Patients from './Patients'
 import PlanEditor from './PlanEditor'
-import { Appointments, NutritionistProfile, Plans } from './Tabs'
+import { Appointments, Plans } from './Tabs'
+import { NutritionistProfile } from './Account'
 import { Avatar } from './ui'
 
 type NavItem = { tab: NutritionistTab; label: string; short: string; icon: LucideIcon }
@@ -98,17 +99,17 @@ export default function NutritionistShell() {
             type="button"
             onClick={() => go('profil')}
             aria-current={tab === 'profil' ? 'page' : undefined}
-            aria-label={`${name} · ${role} · Profil`}
+            aria-label={`${name || 'Ma fiche'} · ${role} · Profil`}
             className={`group relative mt-auto flex items-center rounded-2xl text-left transition ${
               collapsed ? 'justify-center p-2' : 'gap-3 p-3'
             } ${
               tab === 'profil' ? 'bg-lemon' : 'bg-white hover:ring-1 hover:ring-line'
             }`}
           >
-            <Avatar name="Dr Tokpo" size={collapsed ? 'sm' : 'md'} />
+            <Avatar name={name || '?'} size={collapsed ? 'sm' : 'md'} />
             {!collapsed && (
               <span className="min-w-0 leading-tight">
-                <span className="block font-title font-semibold text-ink">{name}</span>
+                <span className="block truncate font-title font-semibold text-ink">{name || 'Ma fiche'}</span>
                 <span className="mt-0.5 block text-sm text-muted">{role}</span>
               </span>
             )}

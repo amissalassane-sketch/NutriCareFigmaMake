@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, CookingPot, EyeOff, Flag, Pencil, Plus, RotateCcw, ShoppingBasket, Users, Wallet, CircleAlert, type LucideIcon } from 'lucide-react'
+import { CalendarPlus, Check, CookingPot, EyeOff, Flag, MessageCircle, Pencil, Phone, Plus, RotateCcw, ShoppingBasket, Trash2, Users, Wallet, CircleAlert, type LucideIcon } from 'lucide-react'
 import Badge from '../../components/ui/Badge'
 import Dialog from '../../components/ui/Dialog'
 import MealImage from '../../components/ui/MealImage'
@@ -25,6 +25,9 @@ import {
 } from '../../state/followUp'
 import { Avatar, BackLink, MobileAction, PillButton, ProgressBar } from './ui'
 import { isSliding, slide } from '../../components/ui/slide'
+import { APP_MODE } from '../../appMode'
+import { PHONE_HINT, formatPhone, normPhone } from '../../services/session'
+import { addToCalendar, telLink, whatsappLink } from '../../services/external'
 
 const icons: Record<DifficultyCount['icon'], LucideIcon> = { wallet: Wallet, pot: CookingPot, users: Users, basket: ShoppingBasket, other: CircleAlert }
 const noteTopics = ['Budget', 'Temps', 'Famille', 'Portions', 'Aliments', 'Motivation', 'Rendez-vous']
@@ -37,6 +40,8 @@ export default function PatientFile() {
   const plan = getPlan(state, id)
   const [noteOpen, setNoteOpen] = useState(false)
   const [endOpen, setEndOpen] = useState(false)
+  const [phoneOpen, setPhoneOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
   if (!p) return <p className="text-muted">Patient introuvable.</p>
 
   const settings = state.settings[id]
@@ -93,6 +98,15 @@ export default function PatientFile() {
           </span>
         </div>
       </div>
+
+      <ContactBar
+        patientName={p.name}
+        phone={p.phone}
+        appointmentAt={p.appointmentAt}
+        place={[state.nutritionist.cabinet, state.nutritionist.address].filter(Boolean).join(', ')}
+        onEditPhone={() => setPhoneOpen(true)}
+        onDelete={() => setDeleteOpen(true)}
+      />
 
       {ended && (
         <p role="status" className="flex gap-3 rounded-2xl bg-canvas p-4 text-ink">
@@ -256,11 +270,131 @@ export default function PatientFile() {
 
       {noteOpen && <NoteDialog patientId={id} onClose={() => setNoteOpen(false)} />}
       {endOpen && <EndDialog patientId={id} pronoun={pronoun} onClose={() => setEndOpen(false)} />}
+      {phoneOpen && <PhoneDialog patientId={id} phone={p.phone} onClose={() => setPhoneOpen(false)} />}
+      {deleteOpen && <DeleteDialog patientId={id} name={p.name} onClose={() => setDeleteOpen(false)} />}
     </>
   )
 }
 
 /** 10b · Ajouter une note : note privée et sujets. */
+/** Contacter le patient avec les apps du téléphone : WhatsApp, appel, agenda. */
+function ContactBar({
+  patientName,
+  phone,
+  appointmentAt,
+  place,
+  onEditPhone,
+  onDelete,
+}: {
+  patientName: string
+  phone: string
+  appointmentAt?: string
+  place: string
+  onEditPhone: () => void
+  onDelete: () => void
+}) {
+  const chip = 'flex h-11 items-center gap-2 rounded-full bg-canvas px-4 text-[15px] font-bold text-ink transition hover:bg-lemon-soft'
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="mr-1 text-[15px] text-muted">{formatPhone(phone)}</span>
+      <a href={whatsappLink(phone)} target="_blank" rel="noopener" className={chip}>
+        <MessageCircle size={18} aria-hidden /> WhatsApp
+      </a>
+      <a href={telLink(phone)} className={chip}>
+        <Phone size={18} aria-hidden /> Appeler
+      </a>
+      {appointmentAt && (
+        <button
+          type="button"
+          className={chip}
+          onClick={() =>
+            addToCalendar({
+              title: `Consultation NutriCare · ${patientName}`,
+              start: new Date(appointmentAt),
+              location: place || undefined,
+            })
+          }
+        >
+          <CalendarPlus size={18} aria-hidden /> Ajouter à mon agenda
+        </button>
+      )}
+      <button type="button" className={chip} onClick={onEditPhone}>
+        <Pencil size={18} aria-hidden /> Modifier le numéro
+      </button>
+      <button type="button" className="flex h-11 items-center gap-2 rounded-full px-4 text-[15px] font-bold text-clay hover:bg-peach" onClick={onDelete}>
+        <Trash2 size={18} aria-hidden /> Supprimer
+      </button>
+    </div>
+  )
+}
+
+function PhoneDialog({ patientId, phone, onClose }: { patientId: string; phone: string; onClose: () => void }) {
+  const { dispatch } = useAppState()
+  const [value, setValue] = useState(formatPhone(phone))
+  const clean = normPhone(value)
+  return (
+    <Dialog
+      open
+      title="Numéro WhatsApp"
+      onClose={onClose}
+      actions={
+        <>
+          <PrimaryButton
+            icon={Check}
+            label="Enregistrer"
+            disabled={!clean}
+            onClick={() => {
+              if (clean) dispatch({ type: 'updatePatient', patientId, changes: { phone: clean } })
+              onClose()
+            }}
+          />
+          <SecondaryButton label="Annuler" className="text-ink" onClick={onClose} />
+        </>
+      }
+    >
+      <label className="flex flex-col gap-2">
+        <span className="sr-only">Numéro WhatsApp</span>
+        <input
+          type="tel"
+          inputMode="tel"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          className="h-14 w-full rounded-2xl bg-white px-4 text-[16px] text-ink outline-none focus:ring-2 focus:ring-forest"
+        />
+        <span className={`text-[14px] ${clean ? 'text-muted' : 'text-clay'}`}>{PHONE_HINT}</span>
+      </label>
+    </Dialog>
+  )
+}
+
+function DeleteDialog({ patientId, name, onClose }: { patientId: string; name: string; onClose: () => void }) {
+  const { dispatch } = useAppState()
+  return (
+    <Dialog
+      open
+      title={`Supprimer ${name} ?`}
+      onClose={onClose}
+      actions={
+        <>
+          <PrimaryButton
+            icon={Trash2}
+            label="Supprimer définitivement"
+            onClick={() => {
+              dispatch({ type: 'deletePatient', patientId })
+              onClose()
+            }}
+          />
+          <SecondaryButton label="Annuler" className="text-ink" onClick={onClose} />
+        </>
+      }
+    >
+      <p>
+        Sa fiche, son plan, ses repas, ses points et vos notes seront effacés{APP_MODE === 'pro' ? ' du serveur' : ''}. Son code ne fonctionnera plus. Pour simplement arrêter, préférez « Terminer le suivi » : l'historique reste.
+      </p>
+    </Dialog>
+  )
+}
+
 function NoteDialog({ patientId, onClose }: { patientId: string; onClose: () => void }) {
   const { dispatch } = useAppState()
   const [text, setText] = useState('')

@@ -128,6 +128,9 @@ type Action =
   | { type: 'endFollowUp'; patientId: string; reason: EndReason }
   | { type: 'resumeFollowUp'; patientId: string }
   | { type: 'setNutritionistPref'; key: keyof AppState['nutritionistPrefs']; value: boolean }
+  | { type: 'setNutritionistProfile'; profile: AppState['nutritionist'] }
+  | { type: 'updatePatient'; patientId: string; changes: Partial<Pick<Patient, 'phone' | 'name' | 'goal'>> }
+  | { type: 'deletePatient'; patientId: string }
   | { type: 'setFilters'; patientId: string; filters: Filters }
   | { type: 'applyRemote'; data: SyncedData }
   | { type: 'setAppointment'; patientId: string; datetime: string }
@@ -234,6 +237,30 @@ function reducer(state: AppState, action: Action): AppState {
       }))
     case 'setNutritionistPref':
       return { ...state, nutritionistPrefs: { ...state.nutritionistPrefs, [action.key]: action.value } }
+    case 'setNutritionistProfile':
+      return { ...state, nutritionist: action.profile }
+    case 'updatePatient':
+      return { ...state, patients: state.patients.map((p) => (p.id === action.patientId ? { ...p, ...action.changes } : p)) }
+    case 'deletePatient': {
+      // Tout ce qui concerne ce patient disparaît ; le serveur efface aussi son code PIN.
+      const id = action.patientId
+      const omit = <T,>(rec: Record<string, T>) => Object.fromEntries(Object.entries(rec).filter(([k]) => k !== id))
+      return {
+        ...state,
+        patients: state.patients.filter((p) => p.id !== id),
+        plans: state.plans.filter((p) => p.patientId !== id),
+        confirmedMeals: state.confirmedMeals.filter((m) => m.patientId !== id),
+        weeklyChecks: state.weeklyChecks.filter((w) => w.patientId !== id),
+        difficulties: state.difficulties.filter((d) => d.patientId !== id),
+        notes: state.notes.filter((n) => n.patientId !== id),
+        linkRequests: state.linkRequests.filter((l) => l.patientId !== id),
+        settings: omit(state.settings),
+        cooks: omit(state.cooks),
+        weeklyPoints: omit(state.weeklyPoints),
+        filters: omit(state.filters),
+        ui: { ...state.ui, nutritionistPage: 'list' },
+      }
+    }
     case 'resetDemo':
       return initialState
     case 'hydrate':
@@ -432,6 +459,8 @@ const startingData: AppData =
     ? initialData
     : {
         ...initialData,
+        // Fiche vide : chaque nutritionniste saisit son vrai nom, son numéro et son cabinet.
+        nutritionist: { name: '', role: 'Nutritionniste', officePhone: '', cabinet: '', address: '' },
         patients: [],
         plans: [],
         confirmedMeals: [],

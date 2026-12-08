@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { Bell, Check, ChevronRight, EyeOff, Lock, LogOut, Phone, User } from 'lucide-react'
+import { Bell, CalendarPlus, Check, ChevronRight, EyeOff, Lock, LogOut, MessageCircle, Phone, User } from 'lucide-react'
 import Dialog from '../../../components/ui/Dialog'
 import PrimaryButton from '../../../components/ui/PrimaryButton'
 import SecondaryButton from '../../../components/ui/SecondaryButton'
@@ -9,6 +9,8 @@ import { ApiError, auth } from '../../../services/session'
 import { useAppState, patientIdOf } from '../../../state/AppStateProvider'
 import { initials, shortDate } from '../../../state/demoData'
 import { BackButton } from '../meals/MealOptions'
+import { addToCalendar, telLink, whatsappLink } from '../../../services/external'
+import { legalHref } from '../../../legal/routes'
 import { DesktopPinHint, PinDots, PinPad, usePin } from '../entry/PinInput'
 
 
@@ -66,17 +68,39 @@ export default function Profile() {
             </span>
             <div className="min-w-0">
               <p className="text-[18px] font-bold text-ink">{doctor}</p>
+              {state.nutritionist.cabinet && <p className="text-[15px] text-muted">{[state.nutritionist.cabinet, state.nutritionist.address].filter(Boolean).join(', ')}</p>}
               <p className="text-[16px] text-muted">
                 Prochain rendez-vous : {patient.nextAppointment}, {patient.nextAppointmentTime}
               </p>
             </div>
           </div>
-          <SecondaryButton
-            icon={Phone}
-            label="Appeler le cabinet"
-            className="mt-4 bg-mist text-ink"
-            onClick={() => (window.location.href = `tel:${state.nutritionist.officePhone}`)}
-          />
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {state.nutritionist.officePhone && (
+              <>
+                <SecondaryButton
+                  icon={MessageCircle}
+                  label="WhatsApp"
+                  className="bg-mist text-ink"
+                  onClick={() => window.open(whatsappLink(state.nutritionist.officePhone), '_blank', 'noopener')}
+                />
+                <SecondaryButton icon={Phone} label="Appeler" className="bg-mist text-ink" onClick={() => (window.location.href = telLink(state.nutritionist.officePhone))} />
+              </>
+            )}
+            {patient.appointmentAt && (
+              <SecondaryButton
+                icon={CalendarPlus}
+                label="Ajouter le rendez-vous à mon agenda"
+                className="bg-mist text-ink sm:col-span-2"
+                onClick={() =>
+                  addToCalendar({
+                    title: `Rendez-vous avec ${doctor}`,
+                    start: new Date(patient.appointmentAt!),
+                    location: [state.nutritionist.cabinet, state.nutritionist.address].filter(Boolean).join(', ') || undefined,
+                  })
+                }
+              />
+            )}
+          </div>
         </section>
 
         <section aria-label="Réglages" className="rounded-3xl bg-white px-6 py-2">
@@ -90,23 +114,30 @@ export default function Profile() {
             <ChevronRight size={24} strokeWidth={2} aria-hidden className="shrink-0 text-muted" />
           </button>
 
-          <div className="flex min-h-16 items-center gap-4 border-b border-line py-4">
+          {/* Rappel réel : un événement quotidien dans l'agenda du téléphone, qui sonne même app fermée. */}
+          <button
+            type="button"
+            onClick={() => {
+              const start = new Date()
+              start.setHours(18, 30, 0, 0)
+              if (start.getTime() < Date.now()) start.setDate(start.getDate() + 1)
+              addToCalendar({
+                title: 'NutriCare : choisir mon dîner',
+                start,
+                minutes: 15,
+                daily: true,
+                details: `Ouvrez NutriCare pour choisir votre dîner parmi les options de ${doctor}. ${window.location.origin}/?app=patient`,
+              })
+            }}
+            className="flex min-h-16 w-full items-center gap-4 border-b border-line py-4 text-left"
+          >
             <Bell size={24} strokeWidth={2} aria-hidden className="shrink-0 text-ink" />
-            <div className="min-w-0 flex-1">
-              <p id="reminders-label" className="text-[17px] font-bold text-ink">
-                Rappels sur WhatsApp
-              </p>
-              <p id="reminders-desc" className="text-[15px] text-muted">
-                Le soir, pour le dîner
-              </p>
-            </div>
-            <Switch
-              checked={settings.reminders}
-              labelledBy="reminders-label"
-              describedBy="reminders-desc"
-              onChange={(enabled) => dispatch({ type: 'setReminders', patientId: PATIENT_ID, enabled })}
-            />
-          </div>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[17px] font-bold text-ink">Rappel du dîner dans mon agenda</span>
+              <span className="block text-[15px] text-muted">Chaque soir à 18 h 30, modifiable dans votre agenda</span>
+            </span>
+            <ChevronRight size={24} strokeWidth={2} aria-hidden className="shrink-0 text-muted" />
+          </button>
 
           <div className="flex min-h-16 items-center gap-4 py-4">
             {settings.sharing ? (
@@ -143,6 +174,10 @@ export default function Profile() {
           Se déconnecter
         </button>
       </div>
+      <p className="mt-2 text-center text-[14px] text-muted lg:text-left">
+        Pour revenir, il faudra votre code d'invitation et votre code PIN.{' '}
+        <a href={legalHref('confidentialite')} className="font-bold text-pine underline">Confidentialité</a>
+      </p>
 
       <Dialog
         open={confirmStop}

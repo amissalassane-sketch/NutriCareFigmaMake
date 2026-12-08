@@ -95,6 +95,7 @@ function PlanPreparing() {
           label="Appeler le cabinet"
           className="text-ink"
           onClick={() => (window.location.href = `tel:${state.nutritionist.officePhone}`)}
+          disabled={!state.nutritionist.officePhone}
         />
       </div>
     </div>

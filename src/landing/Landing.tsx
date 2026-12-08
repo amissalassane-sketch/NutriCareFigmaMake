@@ -26,6 +26,8 @@ import {
 } from 'lucide-react'
 import Logo from '../components/Logo'
 import { isSliding, slide } from '../components/ui/slide'
+import { LEGAL_PAGES, legalHref, type LegalPage as LegalPageName } from '../legal/routes'
+import { CONTACT_EMAIL } from '../legal/contact'
 
 const base = import.meta.env.BASE_URL
 const shot = (name: string) => `${base}landing/${name}.webp`
@@ -562,9 +564,19 @@ function Footer() {
           <a href="#confiance" className="text-pine hover:underline">Confiance</a>
         </nav>
       </div>
-      <p className="mx-auto mt-10 max-w-[1200px] px-4 text-[13px] text-muted md:px-8">
-        NutriCare ne remplace pas un avis médical. En cas d'urgence, contactez un professionnel de santé.
-      </p>
+      <div className="mx-auto mt-10 flex max-w-[1200px] flex-col gap-3 px-4 md:flex-row md:items-center md:justify-between md:px-8">
+        <p className="text-[13px] text-muted">
+          NutriCare ne remplace pas un avis médical. En cas d'urgence, contactez un professionnel de santé.
+        </p>
+        <nav aria-label="Informations légales" className="flex flex-wrap gap-x-5 gap-y-2 text-[13px] font-bold">
+          {(Object.keys(LEGAL_PAGES) as LegalPageName[]).map((p) => (
+            <a key={p} href={legalHref(p)} className="text-muted hover:text-pine hover:underline">
+              {LEGAL_PAGES[p]}
+            </a>
+          ))}
+          <a href={`mailto:${CONTACT_EMAIL}`} className="text-muted hover:text-pine hover:underline">Contact</a>
+        </nav>
+      </div>
     </footer>
   )
 }

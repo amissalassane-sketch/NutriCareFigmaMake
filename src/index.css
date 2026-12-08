@@ -1,4 +1,7 @@
-@import url('https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700&family=Outfit:wght@600&display=swap');
+/* Polices servies par le site lui-même : aucune requête vers Google (voir la page Cookies et stockage). */
+@import '@fontsource/atkinson-hyperlegible-next/400.css';
+@import '@fontsource/atkinson-hyperlegible-next/700.css';
+@import '@fontsource/outfit/600.css';
 @import 'tailwindcss';
 
 @theme {

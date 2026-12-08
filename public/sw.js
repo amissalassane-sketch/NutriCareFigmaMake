@@ -1,12 +1,12 @@
 /*
  * NutriCare : ouverture même sans réseau.
  * - Pages : réseau d'abord, sinon la dernière version gardée.
- * - Fichiers de l'app (JS, CSS, images, polices) : gardés après le premier chargement.
+ * - Fichiers de l'app (JS, CSS, images, polices du site) : gardés après le premier chargement.
  * - Le serveur de données (Supabase) n'est jamais mis en cache : la synchronisation
  *   reprend d'elle-même au retour du réseau, les données locales restent dans l'app.
  * Changer VERSION pour vider les anciens caches.
  */
-const VERSION = 'nutricare-v1'
+const VERSION = 'nutricare-v2'
 const SHELL = '/index.html'
 
 self.addEventListener('install', (event) => {
@@ -27,10 +27,7 @@ self.addEventListener('activate', (event) => {
   )
 })
 
-const isStatic = (url) =>
-  (url.origin === self.location.origin && /^\/(assets|images|landing|icons)\//.test(url.pathname)) ||
-  url.hostname === 'fonts.googleapis.com' ||
-  url.hostname === 'fonts.gstatic.com'
+const isStatic = (url) => url.origin === self.location.origin && /^\/(assets|images|landing|icons)\//.test(url.pathname)
 
 self.addEventListener('fetch', (event) => {
   const { request } = event

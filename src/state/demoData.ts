@@ -199,8 +199,19 @@ export type PatientSettings = {
   sharingChangedAt: string | null
 }
 
+/** Fiche du nutritionniste : saisie par lui, vue par ses patients (sauf l'e-mail). */
+export type NutritionistProfile = {
+  name: string
+  role: string
+  officePhone: string
+  cabinet?: string
+  address?: string
+  /** Adresse de connexion, fournie par le serveur, non modifiable dans l'app. */
+  email?: string
+}
+
 export type AppData = {
-  nutritionist: { name: string; role: string; officePhone: string }
+  nutritionist: NutritionistProfile
   patients: Patient[]
   plans: Plan[]
   confirmedMeals: ConfirmedMeal[]
@@ -415,7 +426,7 @@ const seedMeals = (): ConfirmedMeal[] => {
 }
 
 export const initialData: AppData = {
-  nutritionist: { name: 'Dr Tokpo', role: 'Nutritionniste', officePhone: '+22901213045' },
+  nutritionist: { name: 'Dr Tokpo', role: 'Nutritionniste', officePhone: '+2290197213045', cabinet: 'Cabinet Dr Tokpo', address: 'Cotonou', email: 'dr.tokpo@cabinet.bj' },
   patients: [
     {
       id: 'awa',
