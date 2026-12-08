@@ -426,8 +426,27 @@ function reducer(state: AppState, action: Action): AppState {
   }
 }
 
+/** Vraies apps : on part de zéro. Seule la démo charge des patients fictifs. */
+const startingData: AppData =
+  APP_MODE === 'demo'
+    ? initialData
+    : {
+        ...initialData,
+        patients: [],
+        plans: [],
+        confirmedMeals: [],
+        settings: {},
+        weeklyChecks: [],
+        cooks: {},
+        difficulties: [],
+        weeklyPoints: {},
+        notes: [],
+        filters: {},
+        linkRequests: [],
+      }
+
 const initialState: AppState = {
-  ...initialData,
+  ...startingData,
   access: {
     patientId: APP_MODE === 'patient' ? null : 'awa',
     registered: false,
@@ -453,7 +472,7 @@ const initialState: AppState = {
 }
 
 /** Clé du localStorage. Changer la version si la forme des données change. */
-const STORAGE_KEY = APP_MODE === 'demo' ? 'nutricare-demo-v5' : `nutricare-${APP_MODE}-v1`
+const STORAGE_KEY = APP_MODE === 'demo' ? 'nutricare-demo-v5' : `nutricare-${APP_MODE}-v2`
 
 /** Reprend l'état enregistré dans le navigateur ; sinon, les données de départ. */
 function loadState(): AppState {
@@ -471,7 +490,7 @@ function loadState(): AppState {
 }
 
 /** Dernière version du serveur connue par cet appareil, pour savoir ce qui a changé ici. */
-const BASE_KEY = `nutricare-sync-base-${APP_MODE}-v1`
+const BASE_KEY = `nutricare-sync-base-${APP_MODE}-v2`
 function loadBase(): Store {
   try {
     return JSON.parse(window.localStorage.getItem(BASE_KEY) ?? '{}') as Store
@@ -535,8 +554,9 @@ export default function AppStateProvider({ children }: { children: ReactNode }) 
       again.current = true
       return
     }
-    // Sans session, rien n'est lu ni envoyé : le serveur refuserait. L'app reste en local.
-    if (!getToken()) return
+    // La démo reste sur l'appareil : ses données fictives n'atteignent jamais le serveur.
+    // Sans session, rien n'est lu ni envoyé : le serveur refuserait.
+    if (APP_MODE === 'demo' || !getToken()) return
     running.current = true
     try {
       do {

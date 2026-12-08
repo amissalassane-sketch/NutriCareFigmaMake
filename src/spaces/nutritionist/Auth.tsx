@@ -4,7 +4,7 @@ import Logo from '../../components/Logo'
 import PrimaryButton from '../../components/ui/PrimaryButton'
 import { useAppState } from '../../state/AppStateProvider'
 import { APP_MODE } from '../../appMode'
-import { ApiError, auth } from '../../services/session'
+import { auth } from '../../services/session'
 import { Checkbox, Field } from './ui'
 
 const img = (name: string) => `${import.meta.env.BASE_URL}images/${name}`
@@ -38,12 +38,13 @@ function Link({ children, onClick }: { children: ReactNode; onClick: () => void 
   )
 }
 
-/** N1 · Connexion (préremplie pour la démo). */
+/** N1 · Connexion (préremplie seulement dans la démo). */
 function Login() {
   const { dispatch } = useAppState()
   const [show, setShow] = useState(false)
-  const [email, setEmail] = useState('dr.tokpo@cabinet.bj')
-  const [password, setPassword] = useState('demo-tokpo')
+  const demo = APP_MODE === 'demo'
+  const [email, setEmail] = useState(demo ? 'dr.tokpo@cabinet.bj' : '')
+  const [password, setPassword] = useState(demo ? 'demo-tokpo' : '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const submit = async (e: FormEvent) => {
@@ -52,13 +53,11 @@ function Login() {
     setBusy(true)
     setError(null)
     try {
-      // Le serveur vérifie le mot de passe et ouvre une session : sans elle, aucune donnée n'est partagée.
-      await auth.pro(email, password)
+      // Le serveur vérifie le mot de passe et ouvre une session. La démo, elle, reste sur l'appareil.
+      if (!demo) await auth.pro(email, password)
       dispatch({ type: 'nutritionistAuth', screen: 'in' })
     } catch (err) {
-      // Démo hors ligne : on entre quand même, les données restent sur cet appareil.
-      if (APP_MODE === 'demo' && err instanceof ApiError && err.status === 0) dispatch({ type: 'nutritionistAuth', screen: 'in' })
-      else setError(err instanceof Error ? err.message : 'Erreur inattendue. Réessayez.')
+      setError(err instanceof Error ? err.message : 'Erreur inattendue. Réessayez.')
     } finally {
       setBusy(false)
     }
@@ -157,10 +156,10 @@ function Signup() {
         <h1 className="text-[34px] text-ink md:text-[40px]">Créer mon compte</h1>
         <p className="mt-2 text-muted">Pour suivre vos patients entre deux consultations.</p>
       </div>
-      <Field label="Nom et prénom" name="signup-name" required defaultValue="Dr Tokpo" className="!bg-canvas" />
-      <Field label="Adresse e-mail" name="signup-email" type="email" required defaultValue="dr.tokpo@cabinet.bj" className="!bg-canvas" />
-      <Field label="Numéro WhatsApp du cabinet" name="signup-phone" type="tel" defaultValue="+229 01 21 30 45" className="!bg-canvas" />
-      <Field label="Mot de passe" name="signup-password" type="password" required minLength={8} defaultValue="demo-tokpo" className="!bg-canvas" />
+      <Field label="Nom et prénom" name="signup-name" required defaultValue={APP_MODE === 'demo' ? 'Dr Tokpo' : ''} className="!bg-canvas" />
+      <Field label="Adresse e-mail" name="signup-email" type="email" required defaultValue={APP_MODE === 'demo' ? 'dr.tokpo@cabinet.bj' : ''} className="!bg-canvas" />
+      <Field label="Numéro WhatsApp du cabinet" name="signup-phone" type="tel" defaultValue={APP_MODE === 'demo' ? '+229 01 21 30 45' : '+229 '} className="!bg-canvas" />
+      <Field label="Mot de passe" name="signup-password" type="password" required minLength={8} defaultValue={APP_MODE === 'demo' ? 'demo-tokpo' : ''} className="!bg-canvas" />
       <div className="rounded-2xl bg-canvas p-4">
         <Checkbox checked={agreed} onChange={setAgreed}>
           Je reste responsable des plans que je publie. NutriCare n'invente aucun repas et ne donne aucun conseil médical : chaque option vient de moi.

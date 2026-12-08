@@ -1,6 +1,5 @@
 import AppStateProvider, { useAppState } from './state/AppStateProvider'
 import DemoSwitcher from './components/DemoSwitcher'
-import DemoBadge from './components/DemoBadge'
 import NutritionistShell from './spaces/nutritionist/NutritionistShell'
 import PatientShell from './spaces/patient/PatientShell'
 import { APP_MODE } from './appMode'
@@ -19,7 +18,7 @@ export default function App() {
   return (
     <AppStateProvider>
       <Spaces />
-      {APP_MODE === 'demo' ? <DemoSwitcher /> : <DemoBadge />}
+      {APP_MODE === 'demo' && <DemoSwitcher />}
     </AppStateProvider>
   )
 }

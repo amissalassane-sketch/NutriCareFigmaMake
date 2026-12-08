@@ -1,0 +1,8 @@
+# Projet Supabase de NutriCare (créé à l'origine par Figma Make).
+project_id = "xxejyipzklpqidwvijjv"
+
+# Le serveur s'appelle make-server-6873370d (c'est le nom dans l'adresse),
+# mais son code est dans supabase/functions/server.
+[functions.make-server-6873370d]
+entrypoint = "./functions/server/index.tsx"
+verify_jwt = true

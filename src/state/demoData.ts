@@ -1,3 +1,4 @@
+import { APP_MODE } from '../appMode'
 // Données de démo : voir guidelines/Guidelines.md, section « Données de démo ».
 
 export type IngredientId =
@@ -225,6 +226,8 @@ const img = (name: string) => `${import.meta.env.BASE_URL}images/${name}`
 const DEMO_TODAY = { year: 2026, month: 9, day: 29 }
 export const demoNow = () => {
   const d = new Date()
+  // Les vraies apps vivent à la date du jour ; seule la démo est figée.
+  if (APP_MODE !== 'demo') return d
   d.setFullYear(DEMO_TODAY.year, DEMO_TODAY.month, DEMO_TODAY.day)
   return d
 }

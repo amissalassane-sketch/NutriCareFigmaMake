@@ -14,6 +14,7 @@ import {
   toBuy,
   type MealOption,
 } from '../../../state/demoData'
+import { APP_MODE } from '../../../appMode'
 import { FormPage } from '../meals/MealFlow'
 
 const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1)
@@ -88,7 +89,7 @@ export default function SharePlan() {
       title="Partager le plan du jour"
       subtitle="La personne qui cuisine reçoit les repas et les options prévues."
       onBack={() => dispatch({ type: 'openPatientPage', page: 'home' })}
-      aside={<Badge variant="demo" label="Contenu démo" />}
+      aside={APP_MODE === 'demo' ? <Badge variant="demo" label="Contenu démo" /> : undefined}
       action={
         <>
           <PrimaryButton
