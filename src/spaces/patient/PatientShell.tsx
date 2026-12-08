@@ -25,6 +25,7 @@ import MyPlan, { PlanMomentOptions } from './plan/MyPlan'
 import History from './history/History'
 import Profile, { ChangePin } from './profile/Profile'
 import { dinnerImage, findPlanOption, todayFixedMeals, todaysMeal } from '../../state/demoData'
+import InstallCard from './InstallCard'
 
 const nav: { tab: PatientTab; label: string; icon: LucideIcon }[] = [
   { tab: 'accueil', label: 'Accueil', icon: House },
@@ -259,6 +260,7 @@ export default function PatientShell() {
             <h1 className="text-[34px] text-ink lg:text-[40px]">
               {tab === 'accueil' ? `Bonjour ${firstName}` : nav.find((n) => n.tab === tab)?.label}
             </h1>
+            {tab === 'accueil' && <InstallCard />}
 
             {tab === 'historique' ? (
               <History />
