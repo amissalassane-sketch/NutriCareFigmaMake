@@ -53,11 +53,11 @@ export default function Patients() {
           <Search size={20} aria-hidden className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rechercher un patient" className="h-12 w-[260px] rounded-full bg-canvas pl-11 pr-4 outline-none focus:ring-2 focus:ring-forest" />
         </label>
-        <button type="button" onClick={invite} className="flex h-12 items-center gap-3 rounded-full bg-forest pl-1.5 pr-5 font-bold text-white hover:bg-[#0f3326]">
-          <span className="flex size-9 items-center justify-center rounded-full bg-lemon text-ink">
+        <button type="button" onClick={invite} className="slide-btn flex h-12 items-center gap-3 rounded-full bg-forest pl-1.5 pr-5 font-bold text-white hover:bg-[#0f3326] [--dot:36px] [--slide-extra:14px] [--slide-label:-34px]">
+          <span className="slide-dot flex size-9 items-center justify-center rounded-full bg-lemon text-ink">
             <Plus size={20} aria-hidden />
           </span>
-          Inscrire un patient
+          <span className="slide-label">Inscrire un patient</span>
         </button>
       </PageTitle>
 
