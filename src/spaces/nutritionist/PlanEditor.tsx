@@ -20,6 +20,7 @@ import {
 import { APP_MODE } from '../../appMode'
 import { firstName, getPatient, getPlan, planStatus } from '../../state/followUp'
 import { BackLink, MobileAction, PageTitle, PillButton } from './ui'
+import { isSliding, slide } from '../../components/ui/slide'
 
 const tabs: { moment: MealMoment; label: string; tonight: string }[] = [
   { moment: 'petit-dejeuner', label: 'Matin', tonight: 'ce matin' },
@@ -77,7 +78,7 @@ export default function PlanEditor() {
           Enregistrer le brouillon
         </PillButton>
         <span className="hidden md:block">
-          <button type="button" onClick={publish} className="slide-btn flex h-12 items-center gap-3 rounded-full bg-forest pl-1.5 pr-5 font-bold text-white hover:bg-[#0f3326] [--dot:36px] [--slide-extra:14px] [--slide-label:-34px]">
+          <button type="button" onClick={(e) => !isSliding(e.currentTarget) && slide(e.currentTarget, publish)} className="slide-btn flex h-12 items-center gap-3 rounded-full bg-forest pl-1.5 pr-5 font-bold text-white hover:bg-[#0f3326] [--dot:36px] [--slide-extra:14px] [--slide-label:-34px]">
             <span className="slide-dot flex size-9 items-center justify-center rounded-full bg-lemon text-ink">
               <Send size={18} aria-hidden />
             </span>

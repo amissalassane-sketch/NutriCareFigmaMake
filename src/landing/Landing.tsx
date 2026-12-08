@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import {
   ArrowRight,
   BadgeCheck,
@@ -25,6 +25,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import Logo from '../components/Logo'
+import { isSliding, slide } from '../components/ui/slide'
 
 const base = import.meta.env.BASE_URL
 const shot = (name: string) => `${base}landing/${name}.webp`
@@ -37,11 +38,22 @@ const DEMO = `${base}?app=demo`
 
 /* ---------- Briques ---------- */
 
+/** Clic sur un lien à rond citron : le rond glisse, puis la page change. */
+function slideNavigate(e: MouseEvent<HTMLAnchorElement>) {
+  // Ctrl/Cmd/Maj-clic ou clic du milieu : comportement normal du navigateur
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+  e.preventDefault()
+  const el = e.currentTarget
+  if (isSliding(el)) return
+  slide(el, () => window.location.assign(el.href))
+}
+
 /** Même bouton que l'app : pilule vert forêt, rond citron à gauche. */
 function PrimaryLink({ href, label, icon: Icon = ArrowRight, className = '' }: { href: string; label: string; icon?: LucideIcon; className?: string }) {
   return (
     <a
       href={href}
+      onClick={slideNavigate}
       className={`slide-btn flex h-14 min-w-0 items-center gap-3 rounded-full bg-forest pl-1.5 pr-6 text-[17px] font-bold text-white transition hover:bg-[#0f3326] active:scale-[0.99] [--dot:44px] [--slide-extra:18px] [--slide-label:-38px] ${className}`}
     >
       <span className="slide-dot flex size-11 shrink-0 items-center justify-center rounded-full bg-lemon text-ink">
@@ -165,7 +177,7 @@ function Header() {
           <a href={PRO} className="hidden h-11 items-center whitespace-nowrap rounded-full px-4 text-[15px] font-bold text-pine transition hover:bg-white sm:flex">
             Espace nutritionniste
           </a>
-          <a href={PATIENT} className="slide-btn flex h-11 items-center gap-2 whitespace-nowrap rounded-full bg-forest pl-1.5 pr-4 text-[15px] font-bold text-white transition hover:bg-[#0f3326] [--dot:32px] [--slide-extra:10px] [--slide-label:-30px]">
+          <a href={PATIENT} onClick={slideNavigate} className="slide-btn flex h-11 items-center gap-2 whitespace-nowrap rounded-full bg-forest pl-1.5 pr-4 text-[15px] font-bold text-white transition hover:bg-[#0f3326] [--dot:32px] [--slide-extra:10px] [--slide-label:-30px]">
             <span className="slide-dot flex size-8 items-center justify-center rounded-full bg-lemon text-ink">
               <KeyRound size={18} strokeWidth={2} aria-hidden />
             </span>
