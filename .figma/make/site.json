@@ -1,8 +1,8 @@
 {
   "title": "NutriCare",
-  "description": "NutriCare helps nutritionists in Benin manage patients and care plans while giving patients a clear view of meals, progress, and nutrition history.",
+  "description": "NutriCare aide les patients à appliquer le plan de leur nutritionniste au quotidien, avec ce qu'ils ont, leur budget et leur temps. Le nutritionniste suit ce qui a vraiment été mangé.",
   "robots": {
-    "index": false
+    "index": true
   },
   "accessibility": {
     "addBypassLinks": false,

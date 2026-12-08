@@ -10,7 +10,8 @@ Site en ligne : https://nutricare-sepia.vercel.app
 | Adresse | App |
 |---|---|
 | `/?app=pro` | NutriCare Pro (nutritionniste) |
-| `/?app=patient` ou `/` | NutriCare (patient) |
+| `/` | page de présentation (landing) ; un appareil déjà connecté retrouve directement son app |
+| `/?app=patient` | NutriCare (patient) ; un lien d'invitation `?code=…` y mène aussi |
 | `/?app=demo` | présentation : les deux espaces, patients fictifs, rien n'est envoyé au serveur |
 
 Les apps Pro et patient démarrent vides : pas de patients fictifs, pas de badge « démo ».
@@ -59,7 +60,8 @@ supabase secrets set NUTRICARE_PRO_EMAIL=... NUTRICARE_PRO_PASSWORD=... --projec
 
 ## Organisation du code
 
-- `src/appMode.ts` : quelle app afficher (`?app=`)
+- `src/appMode.ts` : quelle page afficher (`?app=`, landing par défaut)
+- `src/landing/Landing.tsx` : la page de présentation ; ses captures sont dans `public/landing/`
 - `src/services/session.ts` : connexion (nutritionniste, code d'invitation, PIN)
 - `src/services/sync.ts` : synchronisation avec Supabase, enregistrement par enregistrement
 - `src/state/` : état de l'app et données de démo
