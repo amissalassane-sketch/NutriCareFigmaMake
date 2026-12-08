@@ -4,12 +4,13 @@ import Dialog from '../../../components/ui/Dialog'
 import PrimaryButton from '../../../components/ui/PrimaryButton'
 import SecondaryButton from '../../../components/ui/SecondaryButton'
 import Switch from '../../../components/ui/Switch'
-import { useAppState } from '../../../state/AppStateProvider'
+import { APP_MODE } from '../../../appMode'
+import { auth } from '../../../services/session'
+import { useAppState, patientIdOf } from '../../../state/AppStateProvider'
 import { initials, shortDate } from '../../../state/demoData'
 import { BackButton } from '../meals/MealOptions'
 import { DesktopPinHint, PinDots, PinPad, usePin } from '../entry/PinInput'
 
-const PATIENT_ID = 'awa'
 
 /** « 1er octobre », « 5 octobre ». */
 const longDate = (iso: string) => {
@@ -21,6 +22,7 @@ const longDate = (iso: string) => {
 /** 14 · Profil et réglages. */
 export default function Profile() {
   const { state, dispatch } = useAppState()
+  const PATIENT_ID = patientIdOf(state)
   const [confirmStop, setConfirmStop] = useState(false)
   const closeConfirm = useCallback(() => setConfirmStop(false), [])
   const patient = state.patients.find((p) => p.id === PATIENT_ID)!
@@ -130,7 +132,11 @@ export default function Profile() {
       <div className="mt-auto flex justify-center pt-10 lg:mt-10 lg:justify-start">
         <button
           type="button"
-          onClick={() => dispatch({ type: 'lock' })}
+          onClick={() => {
+            // Se déconnecter ferme aussi la session serveur : il faudra le PIN pour rouvrir.
+            if (APP_MODE === 'patient') void auth.logout()
+            dispatch({ type: 'lock' })
+          }}
           className="flex h-14 items-center gap-3 rounded-full px-6 font-title text-[18px] font-semibold text-clay hover:bg-peach"
         >
           <LogOut size={24} strokeWidth={2} aria-hidden />
@@ -181,7 +187,7 @@ export function ChangePin() {
   const [error, setError] = useState<string | null>(null)
   const back = () => dispatch({ type: 'openPatientPage', page: 'profile' })
 
-  const { pin, push, pop, reset } = usePin((value) => {
+  const { pin, push, pop, reset } = usePin(async (value) => {
     reset()
     if (step === 'current') {
       if (value !== state.access.pin) return setError('Code incorrect. Réessayez.')
@@ -197,6 +203,14 @@ export function ChangePin() {
     if (value !== draft) {
       setError('Les deux codes ne sont pas pareils. Recommencez.')
       return setStep('new')
+    }
+    if (APP_MODE === 'patient') {
+      try {
+        await auth.changePin(value)
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Erreur inattendue. Réessayez.')
+        return setStep('new')
+      }
     }
     dispatch({ type: 'changePin', pin: value })
     setStep('done')

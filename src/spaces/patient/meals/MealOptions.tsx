@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, CircleCheck, Info, SlidersHorizontal } from 'lucide-react'
 import PrimaryButton from '../../../components/ui/PrimaryButton'
 import SecondaryButton from '../../../components/ui/SecondaryButton'
-import { useAppState } from '../../../state/AppStateProvider'
+import { useAppState, patientIdOf, DEFAULT_FILTERS } from '../../../state/AppStateProvider'
 import {
   budgetChoices,
   closestOption,
@@ -19,7 +19,6 @@ import {
 } from '../../../state/demoData'
 import { FiltersForm, FiltersSheet } from './FiltersForm'
 
-const PATIENT_ID = 'awa'
 
 const budgetLabel = (budget: number) => budgetChoices.find((b) => b.value === budget)?.label ?? formatPrice(budget)
 const haveSummary = (f: Filters) => {
@@ -202,9 +201,10 @@ function Fallback({
 /** 5 · Options du repas, avec le panneau 3·4 et le repli 5b. */
 export default function MealOptions() {
   const { state, dispatch } = useAppState()
+  const PATIENT_ID = patientIdOf(state)
   const [sheetOpen, setSheetOpen] = useState(false)
   const plan = state.plans.find((p) => p.patientId === PATIENT_ID)!
-  const filters = state.filters[PATIENT_ID]
+  const filters = (state.filters[PATIENT_ID] ?? DEFAULT_FILTERS)
   const doctor = state.nutritionist.name
   const options = plan.dinnerOptions
   const possible = options.filter((o) => isPossible(o, filters)).sort((a, b) => toBuy(a, filters) - toBuy(b, filters))

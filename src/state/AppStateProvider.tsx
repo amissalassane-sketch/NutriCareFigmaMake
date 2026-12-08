@@ -1,5 +1,7 @@
-import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react'
-import { fetchSharedData, mergeRemoteMealLogs, syncSharedData, type MealLogRecord } from '../services/supabase'
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
+import { denormalize, normalize, supabaseTransport, syncOnce, type Store, type SyncedData } from '../services/sync'
+import { APP_MODE } from '../appMode'
+import { getToken, SESSION_EVENT } from '../services/session'
 import {
   demoNow,
   initialData,
@@ -44,7 +46,22 @@ export type PatientPage =
 /** Écrans d'entrée du patient (A, Ab, B, C, D/Db, E), puis l'app. */
 export type PatientScreen = 'invite' | 'invite-invalid' | 'identity' | 'pin-create' | 'login' | 'request-link' | 'app'
 
-export type PatientAccess = { registered: boolean; pin: string | null; attemptsLeft: number; consentAt: string | null }
+/** Accès de cet appareil : quel patient y est connecté, et son PIN (gardé sur l'appareil). */
+export type PatientAccess = {
+  patientId: string | null
+  /** Identité renvoyée par le serveur pour le code entré, avant la première synchronisation. */
+  identity?: { code: string; name: string; goal: string; phone: string; doctor: string }
+  registered: boolean
+  pin: string | null
+  attemptsLeft: number
+  consentAt: string | null
+}
+
+/** Filtres de départ d'un patient qui n'en a pas encore. */
+export const DEFAULT_FILTERS: Filters = { have: [], budget: 1000, minutes: 30 }
+
+/** Patient connecté sur cet appareil. En démo, Awa ; dans l'app patient, personne tant que le code n'est pas entré. */
+export const patientIdOf = (state: AppState) => state.access.patientId ?? (APP_MODE === 'patient' ? '' : 'awa')
 
 export const MAX_PIN_ATTEMPTS = 3
 
@@ -84,9 +101,10 @@ type Action =
   | { type: 'setNutritionistTab'; tab: NutritionistTab }
   | { type: 'setPatientTab'; tab: PatientTab }
   | { type: 'goPatientScreen'; screen: PatientScreen }
+  | { type: 'selectPatient'; patientId: string; identity?: PatientAccess['identity']; screen?: PatientScreen }
   | { type: 'acceptIdentity' }
   | { type: 'createPin'; pin: string }
-  | { type: 'pinFailed' }
+  | { type: 'pinFailed'; attemptsLeft?: number }
   | { type: 'unlock' }
   | { type: 'lock' }
   | { type: 'addLinkRequest'; patientId: string; reason: LinkRequestReason }
@@ -111,7 +129,7 @@ type Action =
   | { type: 'resumeFollowUp'; patientId: string }
   | { type: 'setNutritionistPref'; key: keyof AppState['nutritionistPrefs']; value: boolean }
   | { type: 'setFilters'; patientId: string; filters: Filters }
-  | { type: 'mergeRemoteMealLogs'; logs: MealLogRecord[] }
+  | { type: 'applyRemote'; data: SyncedData }
   | { type: 'setAppointment'; patientId: string; datetime: string }
 
 const uid = () => Math.random().toString(36).slice(2, 10)
@@ -221,7 +239,8 @@ function reducer(state: AppState, action: Action): AppState {
     case 'hydrate':
       return action.state
     case 'setView':
-      return { ...state, ui: { ...state.ui, view: action.view } }
+      // Seule la démo bascule d'un espace à l'autre ; les apps Pro et patient restent dans le leur.
+      return APP_MODE === 'demo' ? { ...state, ui: { ...state.ui, view: action.view } } : state
     case 'setNutritionistTab':
       return { ...state, ui: { ...state.ui, nutritionistTab: action.tab, nutritionistPage: 'list' } }
     case 'setPatientTab':
@@ -288,16 +307,42 @@ function reducer(state: AppState, action: Action): AppState {
           requestFrom: action.screen === 'request-link' ? state.ui.patientScreen : state.ui.requestFrom,
         },
       }
-    case 'acceptIdentity':
-      return { ...state, access: { ...state.access, consentAt: now() }, ui: { ...state.ui, patientScreen: 'pin-create' } }
-    case 'createPin':
+    case 'selectPatient':
+      // Code d'invitation reconnu : cet appareil devient celui de ce patient.
       return {
         ...state,
+        access: {
+          patientId: action.patientId,
+          identity: action.identity,
+          // Compte qui a déjà un PIN (nouvel appareil) : on passe directement à la reconnexion.
+          registered: action.screen === 'login',
+          pin: null,
+          attemptsLeft: MAX_PIN_ATTEMPTS,
+          consentAt: null,
+        },
+        ui: { ...state.ui, patientScreen: action.screen ?? 'identity' },
+      }
+    case 'acceptIdentity':
+      return { ...state, access: { ...state.access, consentAt: now() }, ui: { ...state.ui, patientScreen: 'pin-create' } }
+    case 'createPin': {
+      // Le patient a rejoint NutriCare : il passe « actif » côté nutritionniste.
+      const pid = patientIdOf(state)
+      return {
+        ...state,
+        patients: state.patients.map((p) => (p.id === pid && p.status === 'invite' ? { ...p, status: 'actif', lastActiveAt: now() } : p)),
+        filters: state.filters[pid] ? state.filters : { ...state.filters, [pid]: DEFAULT_FILTERS },
+        settings: state.settings[pid]
+          ? state.settings
+          : { ...state.settings, [pid]: { reminders: true, sharing: true, sharingChangedAt: null } },
         access: { ...state.access, registered: true, pin: action.pin, attemptsLeft: MAX_PIN_ATTEMPTS },
         ui: { ...state.ui, patientScreen: 'app', patientTab: 'accueil' },
       }
+    }
     case 'pinFailed':
-      return { ...state, access: { ...state.access, attemptsLeft: Math.max(0, state.access.attemptsLeft - 1) } }
+      return {
+        ...state,
+        access: { ...state.access, attemptsLeft: action.attemptsLeft ?? Math.max(0, state.access.attemptsLeft - 1) },
+      }
     case 'unlock':
       return {
         ...state,
@@ -375,16 +420,23 @@ function reducer(state: AppState, action: Action): AppState {
         nextAppointmentTime: `${at.getHours()} h${at.getMinutes() ? ` ${String(at.getMinutes()).padStart(2, '0')}` : ''}`,
       }))
     }
-    case 'mergeRemoteMealLogs':
-      return { ...state, confirmedMeals: mergeRemoteMealLogs(state, action.logs) }
+    case 'applyRemote':
+      // Données venues de Supabase : l'écran ouvert (ui) et le PIN de cet appareil (access) ne changent pas.
+      return { ...state, ...action.data }
   }
 }
 
 const initialState: AppState = {
   ...initialData,
-  access: { registered: false, pin: null, attemptsLeft: MAX_PIN_ATTEMPTS, consentAt: null },
+  access: {
+    patientId: APP_MODE === 'patient' ? null : 'awa',
+    registered: false,
+    pin: null,
+    attemptsLeft: MAX_PIN_ATTEMPTS,
+    consentAt: null,
+  },
   ui: {
-    view: 'nutritionist',
+    view: APP_MODE === 'patient' ? 'patient' : 'nutritionist',
     nutritionistScreen: 'login',
     nutritionistPage: 'list',
     nutritionistPatientId: 'awa',
@@ -401,7 +453,7 @@ const initialState: AppState = {
 }
 
 /** Clé du localStorage. Changer la version si la forme des données change. */
-const STORAGE_KEY = 'nutricare-demo-v5'
+const STORAGE_KEY = APP_MODE === 'demo' ? 'nutricare-demo-v5' : `nutricare-${APP_MODE}-v1`
 
 /** Reprend l'état enregistré dans le navigateur ; sinon, les données de départ. */
 function loadState(): AppState {
@@ -409,15 +461,51 @@ function loadState(): AppState {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     if (!raw) return initialState
     const saved = JSON.parse(raw) as Partial<AppState>
-    return {
-      ...initialState,
-      ...saved,
-      access: { ...initialState.access, ...saved.access },
-      ui: { ...initialState.ui, ...saved.ui },
-    }
+    const ui = { ...initialState.ui, ...saved.ui, ...(APP_MODE === 'demo' ? {} : { view: initialState.ui.view }) }
+    // Arrivée par un lien d'invitation : on repart de l'écran du code, pas d'une erreur précédente.
+    if (new URLSearchParams(window.location.search).has('code') && ui.patientScreen === 'invite-invalid') ui.patientScreen = 'invite'
+    return { ...initialState, ...saved, access: { ...initialState.access, ...saved.access }, ui }
   } catch {
     return initialState
   }
+}
+
+/** Dernière version du serveur connue par cet appareil, pour savoir ce qui a changé ici. */
+const BASE_KEY = `nutricare-sync-base-${APP_MODE}-v1`
+function loadBase(): Store {
+  try {
+    return JSON.parse(window.localStorage.getItem(BASE_KEY) ?? '{}') as Store
+  } catch {
+    return {}
+  }
+}
+function saveBase(base: Store) {
+  try {
+    window.localStorage.setItem(BASE_KEY, JSON.stringify(base))
+  } catch {
+    // Stockage indisponible : la base reste en mémoire.
+  }
+}
+
+/**
+ * Le résultat d'un passage a été calculé à partir de l'état du début du passage.
+ * Ce qui a changé ici depuis (« latest » différent de « sentStore ») est gardé.
+ */
+function mergeLatest(latest: Store, sentStore: Store, merged: Store): Store {
+  const out: Store = {}
+  for (const c of new Set([...Object.keys(latest), ...Object.keys(merged)])) {
+    const l = latest[c] ?? {}
+    const m = merged[c] ?? {}
+    const sent = sentStore[c] ?? {}
+    const result: Record<string, unknown> = {}
+    for (const k of new Set([...Object.keys(l), ...Object.keys(m)])) {
+      const changedSince = JSON.stringify(l[k]) !== JSON.stringify(sent[k])
+      const v = changedSince ? l[k] : m[k]
+      if (v !== undefined) result[k] = v
+    }
+    out[c] = result
+  }
+  return out
 }
 
 type Ctx = { state: AppState; dispatch: React.Dispatch<Action> }
@@ -435,43 +523,81 @@ export default function AppStateProvider({ children }: { children: ReactNode }) 
     }
   }, [state])
 
-  // Le modèle partagé est écrit dans Supabase après chaque mutation métier.
-  useEffect(() => {
-    const timeout = window.setTimeout(() => {
-      syncSharedData(state).catch(() => {
-        // La démo continue en local si le backend est momentanément indisponible.
-      })
-    }, 400)
-    return () => window.clearTimeout(timeout)
-  }, [
-    state.access.pin,
-    state.confirmedMeals,
-    state.notes,
-    state.patients,
-    state.plans,
-  ])
+  // Synchronisation avec Supabase, la source de vérité. Voir src/services/sync.ts.
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const baseRef = useRef<Store>(loadBase())
+  const running = useRef(false)
+  const again = useRef(false)
 
-  // Le stockage KV ne diffuse pas les changements : la fiche active se rafraîchit toutes les 10 secondes.
-  useEffect(() => {
-    if (
-      state.ui.view !== 'nutritionist' ||
-      state.ui.nutritionistScreen !== 'in' ||
-      state.ui.nutritionistPage !== 'patient'
-    ) return
-    const refresh = () => {
-      fetchSharedData()
-        .then((data) => dispatch({ type: 'mergeRemoteMealLogs', logs: data.meal_logs }))
-        .catch(() => {
-          // Le prochain passage réessaiera sans recharger la page.
-        })
+  const runSync = useRef(async () => {
+    if (running.current) {
+      again.current = true
+      return
     }
-    refresh()
-    const interval = window.setInterval(refresh, 10_000)
-    return () => window.clearInterval(interval)
-  }, [state.ui.nutritionistPage, state.ui.nutritionistScreen, state.ui.view])
+    // Sans session, rien n'est lu ni envoyé : le serveur refuserait. L'app reste en local.
+    if (!getToken()) return
+    running.current = true
+    try {
+      do {
+        again.current = false
+        const sent = normalize(stateRef.current)
+        const result = await syncOnce(sent, baseRef.current, supabaseTransport)
+        baseRef.current = result.base
+        saveBase(result.base)
+        // On refusionne avec l'état le plus récent : une action faite pendant l'aller-retour n'est pas perdue.
+        const latest = normalize(stateRef.current)
+        const data = denormalize(mergeLatest(latest, sent, result.merged), stateRef.current)
+        if (JSON.stringify(normalize(data)) !== JSON.stringify(latest)) dispatch({ type: 'applyRemote', data })
+      } while (again.current)
+    } catch {
+      // Hors ligne ou serveur indisponible : la démo continue en local, le prochain passage réessaie.
+    } finally {
+      running.current = false
+    }
+  })
+
+  // Envoi peu après chaque modification des données (pas de l'écran ouvert).
+  const dataKey = JSON.stringify(normalize(state))
+  useEffect(() => {
+    const timeout = window.setTimeout(() => void runSync.current(), 400)
+    return () => window.clearTimeout(timeout)
+  }, [dataKey])
+
+  // Lecture au démarrage puis toutes les 10 secondes : le stockage KV ne diffuse pas les changements.
+  useEffect(() => {
+    void runSync.current()
+    const interval = window.setInterval(() => void runSync.current(), 10_000)
+    const onFocus = () => void runSync.current()
+    // Nouvelle session (connexion, autre patient) : l'appareil reprend ce que le serveur lui montre.
+    const onSession = () => {
+      baseRef.current = {}
+      saveBase({})
+      if (!getToken()) return requireLogin()
+      void runSync.current()
+    }
+    // Session absente ou expirée dans les apps Pro et patient : retour à l'écran de connexion.
+    const requireLogin = () => {
+      if (APP_MODE === 'pro') dispatch({ type: 'nutritionistAuth', screen: 'login' })
+      if (APP_MODE === 'patient' && stateRef.current.access.patientId) dispatch({ type: 'lock' })
+    }
+    if (!getToken()) {
+      const { ui } = stateRef.current
+      if ((APP_MODE === 'pro' && ui.nutritionistScreen === 'in') || (APP_MODE === 'patient' && ui.patientScreen === 'app')) requireLogin()
+    }
+    window.addEventListener('focus', onFocus)
+    window.addEventListener(SESSION_EVENT, onSession)
+    return () => {
+      window.clearInterval(interval)
+      window.removeEventListener('focus', onFocus)
+      window.removeEventListener(SESSION_EVENT, onSession)
+    }
+  }, [])
 
   // Un autre onglet a changé la démo : on reprend son état.
   useEffect(() => {
+    // Seulement en démo : les apps Pro et patient se tiennent à jour par Supabase.
+    if (APP_MODE !== 'demo') return
     const onStorage = (e: StorageEvent) => {
       if (e.key === STORAGE_KEY) dispatch({ type: 'hydrate', state: loadState() })
     }

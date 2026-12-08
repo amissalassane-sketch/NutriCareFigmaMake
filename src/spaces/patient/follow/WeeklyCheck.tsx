@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { Frown, House, Meh, Send, Smile, type LucideIcon } from 'lucide-react'
 import PrimaryButton from '../../../components/ui/PrimaryButton'
-import { useAppState } from '../../../state/AppStateProvider'
+import { useAppState, patientIdOf } from '../../../state/AppStateProvider'
 import { weeklyDifficulties, weeklyFeelings, type WeeklyDifficulty, type WeeklyFeeling } from '../../../state/demoData'
 import { ChoiceChip, FormPage, SentScreen } from '../meals/MealFlow'
 
-const PATIENT_ID = 'awa'
 const feelingIcons: Record<WeeklyFeeling, LucideIcon> = { difficile: Frown, moyenne: Meh, bien: Smile }
 
 /** Poids saisi : vide (facultatif) ou un nombre plausible en kg. */
@@ -19,6 +18,7 @@ const parseWeight = (raw: string) => {
 /** 8 · Point de la semaine. */
 export default function WeeklyCheck() {
   const { state, dispatch } = useAppState()
+  const PATIENT_ID = patientIdOf(state)
   const [feeling, setFeeling] = useState<WeeklyFeeling | null>(null)
   const [difficulty, setDifficulty] = useState<WeeklyDifficulty | null>(null)
   const [weight, setWeight] = useState('')

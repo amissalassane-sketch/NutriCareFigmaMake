@@ -3,7 +3,7 @@ import { Check, CookingPot, Fish, Hand, House, Info, Salad, Send, Wheat, type Lu
 import Badge from '../../../components/ui/Badge'
 import PrimaryButton from '../../../components/ui/PrimaryButton'
 import SecondaryButton from '../../../components/ui/SecondaryButton'
-import { useAppState } from '../../../state/AppStateProvider'
+import { useAppState, patientIdOf, DEFAULT_FILTERS } from '../../../state/AppStateProvider'
 import {
   changeKinds,
   formatPrice,
@@ -20,11 +20,11 @@ import {
 } from '../../../state/demoData'
 import { BackButton } from './MealOptions'
 
-const PATIENT_ID = 'awa'
 
 /** Option choisie sur l'écran 5. */
 function useSelectedOption() {
   const { state } = useAppState()
+  const PATIENT_ID = patientIdOf(state)
   const plan = state.plans.find((p) => p.patientId === PATIENT_ID)!
   return plan.dinnerOptions.find((o) => o.id === state.ui.selectedOptionId)
 }
@@ -34,7 +34,8 @@ type MealExtra = Pick<ConfirmedMeal, 'changes' | 'changeNote' | 'skipReason' | '
 /** Enregistre le dîner avec ce qu'il restait à acheter, puis ouvre 6c. */
 function useRecordMeal() {
   const { state, dispatch } = useAppState()
-  const filters = state.filters[PATIENT_ID]
+  const PATIENT_ID = patientIdOf(state)
+  const filters = (state.filters[PATIENT_ID] ?? DEFAULT_FILTERS)
   return (option: MealOption, status: MealStatus, extra: MealExtra = {}) => {
     const reason =
       status === 'suivi'
@@ -180,9 +181,10 @@ function BackOnly({ onBack }: { onBack: () => void }) {
 /** 6 · Détail et confirmation. */
 export function OptionDetail() {
   const { state, dispatch } = useAppState()
+  const PATIENT_ID = patientIdOf(state)
   const option = useSelectedOption()
   const record = useRecordMeal()
-  const filters = state.filters[PATIENT_ID]
+  const filters = (state.filters[PATIENT_ID] ?? DEFAULT_FILTERS)
   const back = () => dispatch({ type: 'openPatientPage', page: 'options' })
   if (!option) return <BackOnly onBack={back} />
 
@@ -351,6 +353,7 @@ export function SentScreen({ subtitle, children, actions }: { subtitle: string; 
 /** 6c · Repas enregistré. */
 export function MealSaved() {
   const { state, dispatch } = useAppState()
+  const PATIENT_ID = patientIdOf(state)
   const meal = state.confirmedMeals.find((m) => m.id === state.ui.lastMealId)
   const plan = state.plans.find((p) => p.patientId === PATIENT_ID)!
   const option = meal && plan.dinnerOptions.find((o) => o.id === meal.optionId)

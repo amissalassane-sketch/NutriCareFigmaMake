@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { EyeOff } from 'lucide-react'
 import Badge from '../../../components/ui/Badge'
 import MealImage from '../../../components/ui/MealImage'
-import { useAppState } from '../../../state/AppStateProvider'
+import { useAppState, patientIdOf } from '../../../state/AppStateProvider'
 import {
   changeKinds,
   dayLabel,
@@ -16,7 +16,6 @@ import {
   type MealStatus,
 } from '../../../state/demoData'
 
-const PATIENT_ID = 'awa'
 type Week = 'this' | 'last'
 
 const weeks: { value: Week; label: string }[] = [
@@ -43,6 +42,7 @@ function detail(meal: ConfirmedMeal) {
 /** 13 · Historique : totaux de la semaine et repas passés groupés par jour. */
 export default function History() {
   const { state } = useAppState()
+  const PATIENT_ID = patientIdOf(state)
   const [week, setWeek] = useState<Week>('this')
   const plan = state.plans.find((p) => p.patientId === PATIENT_ID)!
   const doctor = state.nutritionist.name

@@ -3,6 +3,8 @@ import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, Send } from 'lucide-react'
 import Logo from '../../components/Logo'
 import PrimaryButton from '../../components/ui/PrimaryButton'
 import { useAppState } from '../../state/AppStateProvider'
+import { APP_MODE } from '../../appMode'
+import { ApiError, auth } from '../../services/session'
 import { Checkbox, Field } from './ui'
 
 const img = (name: string) => `${import.meta.env.BASE_URL}images/${name}`
@@ -42,9 +44,24 @@ function Login() {
   const [show, setShow] = useState(false)
   const [email, setEmail] = useState('dr.tokpo@cabinet.bj')
   const [password, setPassword] = useState('demo-tokpo')
-  const submit = (e: FormEvent) => {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
-    dispatch({ type: 'nutritionistAuth', screen: 'in' })
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      // Le serveur vérifie le mot de passe et ouvre une session : sans elle, aucune donnée n'est partagée.
+      await auth.pro(email, password)
+      dispatch({ type: 'nutritionistAuth', screen: 'in' })
+    } catch (err) {
+      // Démo hors ligne : on entre quand même, les données restent sur cet appareil.
+      if (APP_MODE === 'demo' && err instanceof ApiError && err.status === 0) dispatch({ type: 'nutritionistAuth', screen: 'in' })
+      else setError(err instanceof Error ? err.message : 'Erreur inattendue. Réessayez.')
+    } finally {
+      setBusy(false)
+    }
   }
   return (
     <form onSubmit={submit} className="flex flex-col gap-5">
@@ -70,7 +87,12 @@ function Login() {
         </Checkbox>
         <Link onClick={() => dispatch({ type: 'nutritionistAuth', screen: 'forgot' })}>Mot de passe oublié ?</Link>
       </div>
-      <PrimaryButton type="submit" icon={ArrowRight} label="Se connecter" />
+      {error && (
+        <p role="alert" className="rounded-2xl bg-peach p-4 text-[16px] text-clay">
+          {error}
+        </p>
+      )}
+      <PrimaryButton type="submit" icon={ArrowRight} label={busy ? 'Connexion…' : 'Se connecter'} disabled={busy} />
       <p className="text-center text-[15px] text-muted">
         Pas encore de compte ? <Link onClick={() => dispatch({ type: 'nutritionistAuth', screen: 'signup' })}>Créer un compte nutritionniste</Link>
       </p>
@@ -124,7 +146,8 @@ function Signup() {
       className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault()
-        if (agreed) dispatch({ type: 'nutritionistAuth', screen: 'in' })
+        // Un seul cabinet pour l'instant : la création de compte reste une maquette, hors de la démo elle ne connecte pas.
+        if (agreed) dispatch({ type: 'nutritionistAuth', screen: APP_MODE === 'demo' ? 'in' : 'login' })
       }}
     >
       <button type="button" onClick={() => dispatch({ type: 'nutritionistAuth', screen: 'login' })} className="flex h-10 items-center gap-2 self-start font-bold text-pine">
