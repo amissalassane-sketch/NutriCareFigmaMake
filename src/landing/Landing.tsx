@@ -28,6 +28,8 @@ import Logo from '../components/Logo'
 
 const base = import.meta.env.BASE_URL
 const shot = (name: string) => `${base}landing/${name}.webp`
+/** Capture de l'app patient déjà placée dans un vrai cadre d'iPhone (cadre Apple Design Resources). */
+const iphone = (name: string) => shot(`${name}-iphone`)
 const photo = (name: string) => `${base}images/${name}`
 const PRO = `${base}?app=pro`
 const PATIENT = `${base}?app=patient`
@@ -87,11 +89,16 @@ function SectionTitle({ eyebrow, title, intro, id, tone = 'light' }: { eyebrow: 
 }
 
 /** Cadre de téléphone autour d'une vraie capture de l'app. */
-function Phone({ src, alt, className = '' }: { src: string; alt: string; className?: string }) {
+function Phone({ src, alt, className = '', eager = false }: { src: string; alt: string; className?: string; eager?: boolean }) {
   return (
-    <div className={`rounded-[44px] bg-ink p-[10px] shadow-[0_30px_60px_-20px_rgba(20,32,26,0.35)] ${className}`}>
-      <img src={src} alt={alt} width={390} height={844} loading="lazy" className="block h-auto w-full rounded-[34px]" />
-    </div>
+    <img
+      src={src}
+      alt={alt}
+      width={703}
+      height={1411}
+      loading={eager ? 'eager' : 'lazy'}
+      className={`block h-auto w-full drop-shadow-[0_30px_40px_rgba(20,32,26,0.28)] ${className}`}
+    />
   )
 }
 
@@ -200,7 +207,7 @@ function Hero() {
         <div className="absolute inset-x-0 bottom-0 top-12 rounded-[48px] bg-lemon" aria-hidden />
         <img src={photo('option-1-plat.jpg')} alt="" className="absolute -right-2 top-2 hidden size-40 rounded-full object-cover shadow-lg sm:block" />
         <div className="relative mx-auto w-[64%] max-w-[300px] pt-4">
-          <Phone src={shot('p-home')} alt="Accueil de l'app patient : le dîner du soir et les repas du jour, avec leur statut" />
+          <Phone eager src={iphone('p-home')} alt="Accueil de l'app patient : le dîner du soir et les repas du jour, avec leur statut" />
         </div>
         {/* Rappels flottants, mêmes pastilles que l'app */}
         <div className="absolute bottom-24 left-0 hidden rounded-2xl bg-white p-3 pr-4 shadow-lg sm:flex sm:items-center sm:gap-3">
@@ -275,7 +282,7 @@ function HowItWorks() {
       n: 2,
       title: 'Le patient choisit selon sa journée',
       text: "Il indique ce qu'il a déjà, son budget et son temps. NutriCare lui montre les options de son plan qui conviennent, jamais un repas inventé.",
-      img: shot('p-options'),
+      img: iphone('p-options'),
       alt: 'Options du dîner filtrées selon les aliments disponibles, le budget et le temps',
       wide: false,
     },
@@ -283,7 +290,7 @@ function HowItWorks() {
       n: 3,
       title: 'Chaque repas revient au nutritionniste',
       text: "Suivi, changé ou sauté, avec la raison. Le nutritionniste voit les habitudes et les difficultés qui reviennent, et ajuste le plan au bon moment.",
-      img: shot('p-saved'),
+      img: iphone('p-saved'),
       alt: 'Confirmation : le repas est envoyé au nutritionniste',
       wide: false,
     },
@@ -306,7 +313,7 @@ function HowItWorks() {
                     <img src={s.img} alt={s.alt} loading="lazy" className="w-[230%] max-w-none -translate-x-[17%]" />
                   </div>
                 ) : (
-                  <img src={s.img} alt={s.alt} loading="lazy" className="h-full w-[72%] rounded-t-[24px] border-[6px] border-b-0 border-ink object-cover object-top" />
+                  <img src={s.img} alt={s.alt} loading="lazy" className="h-full w-[78%] object-cover object-top" />
                 )}
               </div>
             </li>
@@ -324,7 +331,7 @@ function ForPatients() {
         <div className="relative mx-auto w-full max-w-[440px] lg:order-none">
           <div className="absolute inset-x-6 bottom-0 top-16 rounded-[48px] bg-lemon-soft" aria-hidden />
           <div className="relative mx-auto w-[70%] max-w-[300px]">
-            <Phone src={shot('p-detail')} alt="Détail d'un repas : prix à acheter, temps, portions fixées par le nutritionniste" />
+            <Phone src={iphone('p-detail')} alt="Détail d'un repas : prix à acheter, temps, portions fixées par le nutritionniste" />
           </div>
         </div>
         <div>
