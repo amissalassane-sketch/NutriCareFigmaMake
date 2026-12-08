@@ -1,6 +1,6 @@
 import { ChevronRight, Hand, Moon, Sun, Sunrise, type LucideIcon } from 'lucide-react'
 import MealImage from '../../../components/ui/MealImage'
-import { useAppState } from '../../../state/AppStateProvider'
+import { useAppState, patientIdOf } from '../../../state/AppStateProvider'
 import {
   demoNow,
   dinnerImage,
@@ -13,7 +13,6 @@ import {
 } from '../../../state/demoData'
 import { BackButton } from '../meals/MealOptions'
 
-const PATIENT_ID = 'awa'
 const days = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
 const dayNames = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche']
 const momentIcons: Record<MealMoment, LucideIcon> = {
@@ -64,6 +63,7 @@ function MealCard({
 /** 12 · Mon plan : le plan du jour préparé par le nutritionniste. */
 export default function MyPlan() {
   const { state, dispatch } = useAppState()
+  const PATIENT_ID = patientIdOf(state)
   const plan = state.plans.find((p) => p.patientId === PATIENT_ID)!
   const todayIndex = (demoNow().getDay() + 6) % 7
   const dinnerCount = plan.dinnerOptions.length
@@ -137,6 +137,7 @@ export default function MyPlan() {
 /** Mon plan : liste simple des options d'un repas, sans filtres. */
 export function PlanMomentOptions({ moment }: { moment: OtherMoment }) {
   const { state, dispatch } = useAppState()
+  const PATIENT_ID = patientIdOf(state)
   const plan = state.plans.find((p) => p.patientId === PATIENT_ID)!
   const options = plan.otherMeals[moment]
   const Icon = momentIcons[moment]

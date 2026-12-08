@@ -1,3 +1,4 @@
+import { patientAppLink } from '../appMode'
 // Calculs du suivi, lus par l'espace nutritionniste. Tout vient de l'état partagé : rien n'est inventé.
 import type { AppState } from './AppStateProvider'
 import {
@@ -155,7 +156,8 @@ export type PlanStatus = 'Publié' | 'Brouillon'
 export const planStatus = (plan: Plan): PlanStatus => (plan.published ? 'Publié' : 'Brouillon')
 
 export const waLink = (phone: string, text: string) => `https://wa.me/${phone.replace(/\D/g, '')}?text=${encodeURIComponent(text)}`
-export const inviteLink = (code: string) => `nutricare.bj/i/${code}`
+/** Lien vers l'app patient, code déjà rempli (sans https://, ajouté au moment de copier). */
+export const inviteLink = (code: string) => patientAppLink(code)
 
 /** Code d'invitation de 6 caractères : 3 lettres puis 3 chiffres. */
 export const newInviteCode = () => {

@@ -4,12 +4,11 @@ import Dialog from '../../../components/ui/Dialog'
 import PrimaryButton from '../../../components/ui/PrimaryButton'
 import SecondaryButton from '../../../components/ui/SecondaryButton'
 import Switch from '../../../components/ui/Switch'
-import { useAppState } from '../../../state/AppStateProvider'
+import { useAppState, patientIdOf } from '../../../state/AppStateProvider'
 import { initials, shortDate } from '../../../state/demoData'
 import { BackButton } from '../meals/MealOptions'
 import { DesktopPinHint, PinDots, PinPad, usePin } from '../entry/PinInput'
 
-const PATIENT_ID = 'awa'
 
 /** « 1er octobre », « 5 octobre ». */
 const longDate = (iso: string) => {
@@ -21,6 +20,7 @@ const longDate = (iso: string) => {
 /** 14 · Profil et réglages. */
 export default function Profile() {
   const { state, dispatch } = useAppState()
+  const PATIENT_ID = patientIdOf(state)
   const [confirmStop, setConfirmStop] = useState(false)
   const closeConfirm = useCallback(() => setConfirmStop(false), [])
   const patient = state.patients.find((p) => p.id === PATIENT_ID)!

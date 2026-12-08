@@ -15,7 +15,7 @@ import Logo from '../../components/Logo'
 import Badge, { type BadgeVariant } from '../../components/ui/Badge'
 import Card from '../../components/ui/Card'
 import SecondaryButton from '../../components/ui/SecondaryButton'
-import { useAppState, type PatientTab } from '../../state/AppStateProvider'
+import { patientIdOf, useAppState, type PatientTab } from '../../state/AppStateProvider'
 import PatientEntry from './entry/PatientEntry'
 import MealOptions from './meals/MealOptions'
 import { MealChanged, MealSaved, MealSkipped, OptionDetail } from './meals/MealFlow'
@@ -55,7 +55,7 @@ function ProfileButton() {
 /** 2b · Plan en préparation : le plan d'Awa n'est pas encore publié. */
 function PlanPreparing() {
   const { state } = useAppState()
-  const patient = state.patients.find((p) => p.id === 'awa')!
+  const patient = state.patients.find((p) => p.id === patientIdOf(state))!
   const doctor = state.nutritionist.name
   const waiting: { icon: LucideIcon; text: string }[] = [
     { icon: Check, text: 'Votre compte est prêt' },
@@ -105,9 +105,10 @@ type MealRow = { label: string; title: string; image: string; status: BadgeVaria
 /** 2 · Accueil : dîner de ce soir, repas du jour, raccourcis. */
 function Home() {
   const { state, dispatch } = useAppState()
-  const plan = state.plans.find((p) => p.patientId === 'awa')!
+  const patientId = patientIdOf(state)
+  const plan = state.plans.find((p) => p.patientId === patientId)!
   const count = plan.dinnerOptions.length
-  const dinner = todaysMeal(state.confirmedMeals, 'awa')
+  const dinner = todaysMeal(state.confirmedMeals, patientId)
   const dinnerOption = dinner && findPlanOption(plan, 'diner', dinner.optionId)
   const openPage = (page: 'share' | 'weekly') => {
     dispatch({ type: 'openPatientPage', page })
@@ -117,7 +118,7 @@ function Home() {
   const meals: MealRow[] = [
     // Matin et midi : ce qu'Awa a enregistré aujourd'hui, sinon le repas prévu, à faire.
     ...todayFixedMeals.map((m) => {
-      const meal = todaysMeal(state.confirmedMeals, 'awa', m.moment)
+      const meal = todaysMeal(state.confirmedMeals, patientId, m.moment)
       const option = meal && findPlanOption(plan, m.moment, meal.optionId)
       return {
         label: m.label,
@@ -189,10 +190,10 @@ export default function PatientShell() {
   const screen = state.ui.patientScreen
   const tab = state.ui.patientTab
   const go = (t: PatientTab) => dispatch({ type: 'setPatientTab', tab: t })
-  const patient = state.patients.find((p) => p.id === 'awa')!
-  const plan = state.plans.find((p) => p.patientId === patient.id)
+  const patient = state.patients.find((p) => p.id === patientIdOf(state))
+  const plan = state.plans.find((p) => p.patientId === patient?.id)
   const published = !!plan?.published
-  const firstName = patient.name.split(' ')[0]
+  const firstName = patient?.name.split(' ')[0] ?? ''
   // Pages 5 à 8 et 14 : plein écran, sans barre du bas. Les pages des repas demandent un plan publié.
   const page = state.ui.patientPage
   const accountPage = page === 'profile' || page === 'pin-change'
@@ -200,6 +201,8 @@ export default function PatientShell() {
   const planMoment = published && tab === 'plan' ? state.ui.planMoment : null
   const showBottomNav = !subPage && !planMoment
 
+  // Patient introuvable (suivi supprimé, autre appareil) : retour au code d'invitation.
+  if (!patient || !plan) return <PatientEntry screen={screen === 'app' ? 'invite' : screen} />
   if (screen !== 'app') return <PatientEntry screen={screen} />
 
   return (

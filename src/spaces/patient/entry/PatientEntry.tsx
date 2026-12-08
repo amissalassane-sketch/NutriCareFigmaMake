@@ -5,7 +5,8 @@ import Badge from '../../../components/ui/Badge'
 import Card from '../../../components/ui/Card'
 import PrimaryButton from '../../../components/ui/PrimaryButton'
 import SecondaryButton from '../../../components/ui/SecondaryButton'
-import { useAppState, type PatientScreen } from '../../../state/AppStateProvider'
+import { patientIdOf, useAppState, type PatientScreen } from '../../../state/AppStateProvider'
+import { APP_MODE } from '../../../appMode'
 import { initials, maskPhone, type LinkRequestReason } from '../../../state/demoData'
 import CodeCells, { CODE_LENGTH } from './CodeCells'
 import EntryLayout, { EntryTitle, TextLink } from './EntryLayout'
@@ -21,7 +22,8 @@ function codeFromLink(sent: string) {
 
 function usePatient() {
   const { state, dispatch } = useAppState()
-  const patient = state.patients.find((p) => p.id === 'awa')!
+  // Écrans B à E : le patient choisi par son code. Sur l'écran A, aucun patient n'est encore connu dans l'app patient.
+  const patient = state.patients.find((p) => p.id === patientIdOf(state))!
   const go = (screen: PatientScreen) => dispatch({ type: 'goPatientScreen', screen })
   return { state, dispatch, patient, go, doctor: state.nutritionist.name }
 }
@@ -41,15 +43,20 @@ function Avatar({ name, size = 'md' }: { name: string; size?: 'md' | 'lg' }) {
 
 /** A · Code d'invitation et Ab · Code invalide. */
 function InviteCodeScreen({ invalid }: { invalid: boolean }) {
-  const { patient, go, doctor } = usePatient()
-  const [code, setCode] = useState(() => (invalid ? Array(CODE_LENGTH).fill('') : codeFromLink(patient.inviteCode)))
+  const { state, dispatch, patient, go, doctor } = usePatient()
+  // En démo, le lien de Dr Tokpo remplit le code d'Awa ; dans l'app patient, seul un vrai lien (?code=) le remplit.
+  const demoCode = APP_MODE === 'demo' ? (patient?.inviteCode ?? '') : ''
+  const [code, setCode] = useState(() => (invalid ? Array(CODE_LENGTH).fill('') : codeFromLink(demoCode)))
   const firstRef = useRef<HTMLInputElement | null>(null)
   const value = code.join('')
   const complete = value.length === CODE_LENGTH
 
   const submit = () => {
     if (!complete) return
-    go(value === patient.inviteCode ? 'identity' : 'invite-invalid')
+    // Le code désigne le patient : n'importe quel patient invité ou suivi, jamais un suivi terminé.
+    const match = state.patients.find((p) => p.inviteCode === value && p.status !== 'termine')
+    if (match) dispatch({ type: 'selectPatient', patientId: match.id })
+    else go('invite-invalid')
   }
   const retry = () => {
     setCode(Array(CODE_LENGTH).fill(''))
@@ -101,7 +108,7 @@ function InviteCodeScreen({ invalid }: { invalid: boolean }) {
             <Info size={24} strokeWidth={2} aria-hidden className="shrink-0 text-pine" />
             <p>Vous avez reçu un lien ? Touchez-le : le code se remplit tout seul.</p>
           </div>
-          {value === patient.inviteCode && (
+          {APP_MODE === 'demo' && value === demoCode && (
             <div className="mt-4">
               <Badge variant="demo" label="Code démo" />
             </div>
@@ -268,7 +275,8 @@ const reasonFrom: Partial<Record<PatientScreen, LinkRequestReason>> = {
 function RequestLinkScreen() {
   const { state, dispatch, patient, go, doctor } = usePatient()
   const from = state.ui.requestFrom
-  const sent = state.linkRequests.some((r) => r.patientId === patient.id && r.status === 'nouvelle')
+  // Sans code reconnu, on ne sait pas encore qui écrit : seul l'appel au cabinet est proposé.
+  const sent = !!patient && state.linkRequests.some((r) => r.patientId === patient.id && r.status === 'nouvelle')
 
   const steps = [
     `Prévenez ${doctor} avec le bouton ci-dessous.`,
@@ -290,7 +298,7 @@ function RequestLinkScreen() {
                 Demande envoyée. {doctor} la voit dans son espace et vous renvoie un lien.
               </p>
             </div>
-          ) : (
+          ) : patient ? (
             <PrimaryButton
               icon={MessageCircle}
               label="Prévenir sur WhatsApp"
@@ -298,7 +306,7 @@ function RequestLinkScreen() {
                 dispatch({ type: 'addLinkRequest', patientId: patient.id, reason: reasonFrom[from] ?? 'pas-de-code' })
               }
             />
-          )}
+          ) : null}
           <SecondaryButton
             icon={Phone}
             label="Appeler le cabinet"

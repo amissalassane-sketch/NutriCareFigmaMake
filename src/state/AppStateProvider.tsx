@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
 import { denormalize, normalize, supabaseTransport, syncOnce, type Store, type SyncedData } from '../services/sync'
+import { APP_MODE } from '../appMode'
 import {
   demoNow,
   initialData,
@@ -44,7 +45,20 @@ export type PatientPage =
 /** Écrans d'entrée du patient (A, Ab, B, C, D/Db, E), puis l'app. */
 export type PatientScreen = 'invite' | 'invite-invalid' | 'identity' | 'pin-create' | 'login' | 'request-link' | 'app'
 
-export type PatientAccess = { registered: boolean; pin: string | null; attemptsLeft: number; consentAt: string | null }
+/** Accès de cet appareil : quel patient y est connecté, et son PIN (gardé sur l'appareil). */
+export type PatientAccess = {
+  patientId: string | null
+  registered: boolean
+  pin: string | null
+  attemptsLeft: number
+  consentAt: string | null
+}
+
+/** Filtres de départ d'un patient qui n'en a pas encore. */
+export const DEFAULT_FILTERS: Filters = { have: [], budget: 1000, minutes: 30 }
+
+/** Patient connecté sur cet appareil. En démo, Awa ; dans l'app patient, personne tant que le code n'est pas entré. */
+export const patientIdOf = (state: AppState) => state.access.patientId ?? (APP_MODE === 'patient' ? '' : 'awa')
 
 export const MAX_PIN_ATTEMPTS = 3
 
@@ -84,6 +98,7 @@ type Action =
   | { type: 'setNutritionistTab'; tab: NutritionistTab }
   | { type: 'setPatientTab'; tab: PatientTab }
   | { type: 'goPatientScreen'; screen: PatientScreen }
+  | { type: 'selectPatient'; patientId: string }
   | { type: 'acceptIdentity' }
   | { type: 'createPin'; pin: string }
   | { type: 'pinFailed' }
@@ -221,7 +236,8 @@ function reducer(state: AppState, action: Action): AppState {
     case 'hydrate':
       return action.state
     case 'setView':
-      return { ...state, ui: { ...state.ui, view: action.view } }
+      // Seule la démo bascule d'un espace à l'autre ; les apps Pro et patient restent dans le leur.
+      return APP_MODE === 'demo' ? { ...state, ui: { ...state.ui, view: action.view } } : state
     case 'setNutritionistTab':
       return { ...state, ui: { ...state.ui, nutritionistTab: action.tab, nutritionistPage: 'list' } }
     case 'setPatientTab':
@@ -288,14 +304,29 @@ function reducer(state: AppState, action: Action): AppState {
           requestFrom: action.screen === 'request-link' ? state.ui.patientScreen : state.ui.requestFrom,
         },
       }
-    case 'acceptIdentity':
-      return { ...state, access: { ...state.access, consentAt: now() }, ui: { ...state.ui, patientScreen: 'pin-create' } }
-    case 'createPin':
+    case 'selectPatient':
+      // Code d'invitation reconnu : cet appareil devient celui de ce patient.
       return {
         ...state,
+        access: { patientId: action.patientId, registered: false, pin: null, attemptsLeft: MAX_PIN_ATTEMPTS, consentAt: null },
+        ui: { ...state.ui, patientScreen: 'identity' },
+      }
+    case 'acceptIdentity':
+      return { ...state, access: { ...state.access, consentAt: now() }, ui: { ...state.ui, patientScreen: 'pin-create' } }
+    case 'createPin': {
+      // Le patient a rejoint NutriCare : il passe « actif » côté nutritionniste.
+      const pid = patientIdOf(state)
+      return {
+        ...state,
+        patients: state.patients.map((p) => (p.id === pid && p.status === 'invite' ? { ...p, status: 'actif', lastActiveAt: now() } : p)),
+        filters: state.filters[pid] ? state.filters : { ...state.filters, [pid]: DEFAULT_FILTERS },
+        settings: state.settings[pid]
+          ? state.settings
+          : { ...state.settings, [pid]: { reminders: true, sharing: true, sharingChangedAt: null } },
         access: { ...state.access, registered: true, pin: action.pin, attemptsLeft: MAX_PIN_ATTEMPTS },
         ui: { ...state.ui, patientScreen: 'app', patientTab: 'accueil' },
       }
+    }
     case 'pinFailed':
       return { ...state, access: { ...state.access, attemptsLeft: Math.max(0, state.access.attemptsLeft - 1) } }
     case 'unlock':
@@ -383,9 +414,15 @@ function reducer(state: AppState, action: Action): AppState {
 
 const initialState: AppState = {
   ...initialData,
-  access: { registered: false, pin: null, attemptsLeft: MAX_PIN_ATTEMPTS, consentAt: null },
+  access: {
+    patientId: APP_MODE === 'patient' ? null : 'awa',
+    registered: false,
+    pin: null,
+    attemptsLeft: MAX_PIN_ATTEMPTS,
+    consentAt: null,
+  },
   ui: {
-    view: 'nutritionist',
+    view: APP_MODE === 'patient' ? 'patient' : 'nutritionist',
     nutritionistScreen: 'login',
     nutritionistPage: 'list',
     nutritionistPatientId: 'awa',
@@ -402,7 +439,7 @@ const initialState: AppState = {
 }
 
 /** Clé du localStorage. Changer la version si la forme des données change. */
-const STORAGE_KEY = 'nutricare-demo-v5'
+const STORAGE_KEY = APP_MODE === 'demo' ? 'nutricare-demo-v5' : `nutricare-${APP_MODE}-v1`
 
 /** Reprend l'état enregistré dans le navigateur ; sinon, les données de départ. */
 function loadState(): AppState {
@@ -414,7 +451,7 @@ function loadState(): AppState {
       ...initialState,
       ...saved,
       access: { ...initialState.access, ...saved.access },
-      ui: { ...initialState.ui, ...saved.ui },
+      ui: { ...initialState.ui, ...saved.ui, ...(APP_MODE === 'demo' ? {} : { view: initialState.ui.view }) },
     }
   } catch {
     return initialState
@@ -422,7 +459,7 @@ function loadState(): AppState {
 }
 
 /** Dernière version du serveur connue par cet appareil, pour savoir ce qui a changé ici. */
-const BASE_KEY = 'nutricare-sync-base-v1'
+const BASE_KEY = `nutricare-sync-base-${APP_MODE}-v1`
 function loadBase(): Store {
   try {
     return JSON.parse(window.localStorage.getItem(BASE_KEY) ?? '{}') as Store
@@ -527,6 +564,8 @@ export default function AppStateProvider({ children }: { children: ReactNode }) 
 
   // Un autre onglet a changé la démo : on reprend son état.
   useEffect(() => {
+    // Seulement en démo : les apps Pro et patient se tiennent à jour par Supabase.
+    if (APP_MODE !== 'demo') return
     const onStorage = (e: StorageEvent) => {
       if (e.key === STORAGE_KEY) dispatch({ type: 'hydrate', state: loadState() })
     }

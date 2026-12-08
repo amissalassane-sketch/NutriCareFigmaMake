@@ -3,7 +3,7 @@ import { Copy, MessageCircle } from 'lucide-react'
 import Badge from '../../../components/ui/Badge'
 import PrimaryButton from '../../../components/ui/PrimaryButton'
 import SecondaryButton from '../../../components/ui/SecondaryButton'
-import { useAppState } from '../../../state/AppStateProvider'
+import { useAppState, patientIdOf, DEFAULT_FILTERS } from '../../../state/AppStateProvider'
 import {
   formatPrice,
   initials,
@@ -16,7 +16,6 @@ import {
 } from '../../../state/demoData'
 import { FormPage } from '../meals/MealFlow'
 
-const PATIENT_ID = 'awa'
 const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1)
 
 /** Lien WhatsApp avec le message prérempli. */
@@ -26,9 +25,10 @@ export const whatsappLink = (phone: string, text: string) =>
 /** 7 · Partager le plan du jour à la personne qui cuisine. */
 export default function SharePlan() {
   const { state, dispatch } = useAppState()
+  const PATIENT_ID = patientIdOf(state)
   const cook = state.cooks[PATIENT_ID]
   const plan = state.plans.find((p) => p.patientId === PATIENT_ID)!
-  const filters = state.filters[PATIENT_ID]
+  const filters = (state.filters[PATIENT_ID] ?? DEFAULT_FILTERS)
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(cook)
   const [copied, setCopied] = useState(false)
