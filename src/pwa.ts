@@ -39,6 +39,12 @@ export async function promptInstall() {
 }
 
 export function setupPwa() {
+  // Icône iPhone (favoris, écran d'accueil) : la feuille du logo, sur toutes les pages.
+  const apple = document.createElement('link')
+  apple.rel = 'apple-touch-icon'
+  apple.href = `${import.meta.env.BASE_URL}icons/apple-touch-icon.png`
+  document.head.appendChild(apple)
+
   if (APP_MODE !== 'patient' && APP_MODE !== 'pro') return
 
   const link = document.createElement('link')
@@ -46,10 +52,6 @@ export function setupPwa() {
   link.href = `${import.meta.env.BASE_URL}manifest-${APP_MODE}.webmanifest`
   document.head.appendChild(link)
 
-  const apple = document.createElement('link')
-  apple.rel = 'apple-touch-icon'
-  apple.href = `${import.meta.env.BASE_URL}icons/apple-touch-icon.png`
-  document.head.appendChild(apple)
   for (const [name, content] of [
     ['apple-mobile-web-app-capable', 'yes'],
     ['mobile-web-app-capable', 'yes'],
