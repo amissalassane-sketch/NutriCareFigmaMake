@@ -99,7 +99,34 @@ export type AccessCode = {
   status: 'open' | 'used' | 'expired'
 }
 
-export type ProAccountRow = { email: string; name: string; role: string; disabled: boolean; createdAt: string; patients: number }
+export type ProAccountRow = {
+  email: string
+  name: string
+  cabinet: string
+  officePhone: string
+  role: string
+  disabled: boolean
+  createdAt: string
+  patients: number
+  active: number
+  invited: number
+  ended: number
+  publishedPlans: number
+  meals7d: number
+  patientsActive7d: number
+  lastActivity: string
+}
+
+export type AdminTotals = {
+  nutritionists: number
+  patients: number
+  active: number
+  invited: number
+  ended: number
+  meals7d: number
+  patientsActive7d: number
+  openCodes: number
+}
 
 /** Déconnexion : on oublie la session ET les données de cet appareil, puis retour à la page de présentation. */
 async function logout() {
@@ -137,7 +164,7 @@ export const auth = {
 
 /** Espace administrateur : codes d'accès et comptes des nutritionnistes. */
 export const admin = {
-  list: () => api<{ codes: AccessCode[]; accounts: ProAccountRow[] }>('/admin/access'),
+  list: () => api<{ totals: AdminTotals; codes: AccessCode[]; accounts: ProAccountRow[] }>('/admin/access'),
   createCode: (kind: 'signup' | 'reset', email = '') =>
     api<AccessCode>('/admin/codes', { body: { kind, email } }),
   revokeCode: (code: string) => api('/admin/codes/revoke', { body: { code } }),

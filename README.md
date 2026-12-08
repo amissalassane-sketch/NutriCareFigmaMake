@@ -12,6 +12,7 @@ Site en ligne : https://nutricare-sepia.vercel.app
 | `/?app=pro` | NutriCare Pro (nutritionniste) |
 | `/` | page de présentation (landing) ; un appareil déjà connecté retrouve directement son app |
 | `/?app=patient` | NutriCare (patient) ; un lien d'invitation `?code=…` y mène aussi |
+| `/?app=admin` | administration : comptes nutritionnistes, codes d'accès, activité (compte des secrets uniquement) |
 | `/?app=demo` | présentation : les deux espaces, patients fictifs, rien n'est envoyé au serveur |
 
 Les apps Pro et patient démarrent vides : pas de patients fictifs, pas de badge « démo ».
@@ -20,7 +21,7 @@ Les apps Pro et patient démarrent vides : pas de patients fictifs, pas de badge
 Ce sont deux secrets de la fonction Supabase, `NUTRICARE_PRO_EMAIL` et `NUTRICARE_PRO_PASSWORD`.
 Pour changer le mot de passe, change le secret : le compte suit à la connexion suivante.
 
-**Autres nutritionnistes** : pas d'inscription libre. Dans l'espace Pro, onglet Profil, l'administrateur
+**Autres nutritionnistes** : pas d'inscription libre. Dans l'espace admin (`/?app=admin`), l'administrateur
 crée un code d'accès (8 caractères, usage unique, 7 jours) et le donne à un nutritionniste vérifié, qui
 crée son compte avec « Créer votre compte ». Chaque nutritionniste ne voit que ses patients (règle
 appliquée par le serveur). Mot de passe oublié : l'administrateur crée un code de réinitialisation lié

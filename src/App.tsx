@@ -4,6 +4,7 @@ import NutritionistShell from './spaces/nutritionist/NutritionistShell'
 import PatientShell from './spaces/patient/PatientShell'
 import { APP_MODE } from './appMode'
 import Landing from './landing/Landing'
+import AdminApp from './admin/AdminApp'
 import LegalPage from './legal/LegalPage'
 import CookieNotice from './legal/CookieNotice'
 import { currentLegalPage } from './legal/routes'
@@ -22,6 +23,8 @@ export default function App() {
   // Pages d'information (confidentialité, mentions légales, conditions, cookies) : à leur propre adresse.
   const legal = currentLegalPage()
   if (legal) return <LegalPage page={legal} />
+  // Espace administrateur : pas d'état d'app, seulement les comptes et les chiffres.
+  if (APP_MODE === 'admin') return <AdminApp />
   // Sans paramètre et sans session : la page de présentation, sans charger l'état de l'app.
   if (APP_MODE === 'landing')
     return (

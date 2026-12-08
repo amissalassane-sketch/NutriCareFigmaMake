@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { Ban, Check, Copy, KeyRound, LogOut, Lock, Plus, RotateCcw, ShieldCheck, User, Users } from 'lucide-react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { LogOut, Lock, ShieldCheck, User } from 'lucide-react'
 import SecondaryButton from '../../components/ui/SecondaryButton'
 import { APP_MODE } from '../../appMode'
-import { PHONE_HINT, admin, auth, formatPhone, normPhone, type AccessCode, type ProAccountRow } from '../../services/session'
+import { PHONE_HINT, auth, formatPhone, normPhone } from '../../services/session'
 import { useAppState } from '../../state/AppStateProvider'
-import { shortDate } from '../../state/demoData'
 import { legalHref } from '../../legal/routes'
 import { Field, Note, PageTitle, Panel, PillButton } from './ui'
 
@@ -129,137 +128,17 @@ function PasswordForm({ isAdmin }: { isAdmin: boolean }) {
   )
 }
 
-const prettyCode = (code: string) => `${code.slice(0, 4)}-${code.slice(4)}`
-const statusLabel: Record<AccessCode['status'], string> = { open: 'Valable', used: 'Utilisé', expired: 'Expiré' }
-
-/** Administrateur : codes d'accès à usage unique et comptes des nutritionnistes. */
-function AdminAccess() {
-  const [data, setData] = useState<{ codes: AccessCode[]; accounts: ProAccountRow[] } | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [fresh, setFresh] = useState<AccessCode | null>(null)
-  const [resetEmail, setResetEmail] = useState('')
-  const [copied, setCopied] = useState(false)
-  const load = useCallback(async () => {
-    try {
-      setData(await admin.list())
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur inattendue.')
-    }
-  }, [])
-  useEffect(() => {
-    void load()
-  }, [load])
-  const run = async (task: () => Promise<unknown>) => {
-    setError(null)
-    try {
-      await task()
-      await load()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erreur inattendue.')
-    }
-  }
-  const create = (kind: 'signup' | 'reset') =>
-    run(async () => {
-      setCopied(false)
-      setFresh(await admin.createCode(kind, kind === 'reset' ? resetEmail : ''))
-    })
-  const message = fresh
-    ? fresh.kind === 'signup'
-      ? `Votre code d'accès NutriCare : ${prettyCode(fresh.code)}. Créez votre compte sur ${window.location.origin}/?app=pro (« Créer votre compte »). Il sert une seule fois et expire le ${new Date(fresh.expiresAt).toLocaleDateString('fr-FR')}.`
-      : `Votre code de réinitialisation NutriCare : ${prettyCode(fresh.code)}. Sur ${window.location.origin}/?app=pro, touchez « Mot de passe oublié ? ». Il expire le ${new Date(fresh.expiresAt).toLocaleDateString('fr-FR')}.`
-    : ''
-
+/** Raccourci vers l'espace administrateur, pour le compte administrateur seulement. */
+function AdminLink() {
   return (
     <Panel aria-labelledby="admin" className="lg:col-span-2">
       <h2 id="admin" className="flex items-center gap-3 text-[20px] text-ink">
-        <ShieldCheck size={22} aria-hidden /> Accès des nutritionnistes
+        <ShieldCheck size={22} aria-hidden /> Administration
       </h2>
-      <p className="mt-2 text-ink">
-        Vous seul pouvez ouvrir un compte nutritionniste. Vérifiez d'abord que la personne exerce, puis donnez-lui un code : il sert une seule fois et expire au bout de 7 jours.
-      </p>
-      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <div className="flex flex-col gap-3 rounded-2xl bg-white p-4">
-          <h3 className="flex items-center gap-2 font-sans text-[17px] font-bold text-ink">
-            <Plus size={20} aria-hidden /> Nouveau nutritionniste
-          </h3>
-          <PillButton onClick={() => void create('signup')} className="self-start">Créer un code d'accès</PillButton>
-        </div>
-        <div className="flex flex-col gap-3 rounded-2xl bg-white p-4">
-          <h3 className="flex items-center gap-2 font-sans text-[17px] font-bold text-ink">
-            <RotateCcw size={20} aria-hidden /> Mot de passe oublié
-          </h3>
-          <Field label="E-mail du compte" name="reset-for" type="email" value={resetEmail} onChange={(e) => setResetEmail(e.target.value)} className="!bg-canvas" />
-          <PillButton onClick={() => void create('reset')} disabled={!resetEmail} className="self-start">Créer un code de réinitialisation</PillButton>
-        </div>
-      </div>
-      {fresh && (
-        <div role="status" className="mt-4 flex flex-col gap-3 rounded-2xl bg-lemon p-4">
-          <p className="text-[14px] text-ink/80">{fresh.kind === 'signup' ? "Code d'accès" : 'Code de réinitialisation'} à transmettre</p>
-          <p className="font-title text-[32px] font-semibold tracking-[0.12em] text-ink">{prettyCode(fresh.code)}</p>
-          <p className="text-[15px] text-ink">{message}</p>
-          <div className="flex flex-wrap gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard?.writeText(message).catch(() => {})
-                setCopied(true)
-              }}
-              className="flex h-11 items-center gap-2 rounded-full bg-white px-4 font-bold text-ink"
-            >
-              {copied ? <Check size={18} aria-hidden /> : <Copy size={18} aria-hidden />} {copied ? 'Message copié' : 'Copier le message'}
-            </button>
-          </div>
-        </div>
-      )}
-      {error && <div className="mt-4"><Status ok={false}>{error}</Status></div>}
-
-      <h3 className="mt-6 flex items-center gap-2 font-sans text-[17px] font-bold text-ink">
-        <Users size={20} aria-hidden /> Comptes
-      </h3>
-      <ul className="mt-3 flex flex-col gap-2">
-        {(data?.accounts ?? []).map((a) => (
-          <li key={a.email} className="flex flex-wrap items-center gap-3 rounded-2xl bg-white p-4">
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-bold text-ink">{a.name || 'Fiche à compléter'} {a.role === 'admin' && <span className="text-[13px] font-normal text-muted">· administrateur</span>}</p>
-              <p className="truncate text-[14px] text-muted">
-                {a.email} · {a.patients} patient{a.patients > 1 ? 's' : ''}
-                {a.createdAt ? ` · depuis le ${shortDate(a.createdAt)}` : ''}
-              </p>
-            </div>
-            {a.role !== 'admin' && (
-              <button
-                type="button"
-                onClick={() => void run(() => admin.setDisabled(a.email, !a.disabled))}
-                className={`flex h-10 items-center gap-2 rounded-full px-4 text-[15px] font-bold ${a.disabled ? 'bg-lemon text-ink' : 'bg-canvas text-clay'}`}
-              >
-                {a.disabled ? <Check size={18} aria-hidden /> : <Ban size={18} aria-hidden />} {a.disabled ? 'Réactiver' : 'Désactiver'}
-              </button>
-            )}
-          </li>
-        ))}
-        {data && !data.accounts.length && <li className="text-muted">Aucun compte pour l'instant.</li>}
-      </ul>
-
-      <h3 className="mt-6 flex items-center gap-2 font-sans text-[17px] font-bold text-ink">
-        <KeyRound size={20} aria-hidden /> Codes créés
-      </h3>
-      <ul className="mt-3 flex flex-col gap-2">
-        {(data?.codes ?? []).map((c) => (
-          <li key={c.code} className="flex flex-wrap items-center gap-3 rounded-2xl bg-white p-4 text-[15px]">
-            <span className="font-bold tracking-[0.08em] text-ink">{prettyCode(c.code)}</span>
-            <span className="text-muted">
-              {c.kind === 'signup' ? 'Inscription' : `Réinitialisation · ${c.email}`} · {statusLabel[c.status]}
-              {c.usedBy ? ` par ${c.usedBy}` : ''}
-            </span>
-            {c.status === 'open' && (
-              <button type="button" onClick={() => void run(() => admin.revokeCode(c.code))} className="ml-auto font-bold text-clay hover:underline">
-                Annuler
-              </button>
-            )}
-          </li>
-        ))}
-        {data && !data.codes.length && <li className="text-muted">Aucun code pour l'instant.</li>}
-      </ul>
+      <p className="mt-2 text-ink">Comptes des nutritionnistes, codes d'accès et activité de NutriCare.</p>
+      <a href={`${import.meta.env.BASE_URL}?app=admin`} className="mt-4 inline-flex h-12 items-center gap-2 rounded-full bg-forest px-5 font-bold text-white hover:bg-[#0f3326]">
+        Ouvrir l'espace administrateur
+      </a>
     </Panel>
   )
 }
@@ -296,7 +175,7 @@ export function NutritionistProfile() {
             </Note>
           </Panel>
         </div>
-        {role === 'admin' && <AdminAccess />}
+        {role === 'admin' && <AdminLink />}
       </div>
       <div className="md:max-w-[320px]">
         <SecondaryButton icon={LogOut} label="Se déconnecter" className="bg-canvas text-ink" onClick={() => (APP_MODE === 'demo' ? dispatch({ type: 'nutritionistAuth', screen: 'login' }) : void auth.logout())} />

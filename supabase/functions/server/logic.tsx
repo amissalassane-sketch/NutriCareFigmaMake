@@ -450,25 +450,59 @@ export function createService(kv: Kv, now: () => number = Date.now, adminAccount
       return rec;
     },
 
-    /** Administrateur : codes d'accès et comptes nutritionnistes. */
+    /**
+     * Administrateur : comptes, codes d'accès et activité par nutritionniste.
+     * Uniquement des chiffres : ni repas, ni notes, ni identité des patients.
+     */
     async listAccess(token: string | null | undefined) {
       await adminSession(token);
       const codes = ((await kv.getByPrefix(ACCESS)) as any[]).filter(Boolean);
       const accounts = ((await kv.getByPrefix(PRO)) as any[]).filter(Boolean);
       const store = await readAll();
-      const count = (nid: string) => Object.values(store.patients).filter((p) => ownerOf(p) === nid).length;
+      const weekAgo = now() - 7 * 86_400_000;
+      const time = (v: unknown) => (typeof v === "string" ? Date.parse(v) || 0 : 0);
+      const stats = (nid: string) => {
+        const patients = Object.values(store.patients).filter((p: any) => ownerOf(p) === nid) as any[];
+        const ids = new Set(patients.map((p) => p.id));
+        const meals = Object.values(store.confirmedMeals).filter((m: any) => ids.has(m?.patientId)) as any[];
+        const lastActive = Math.max(0, ...patients.map((p) => time(p.lastActiveAt)), ...meals.map((m) => time(m.date)));
+        return {
+          patients: patients.length,
+          active: patients.filter((p) => p.status === "actif").length,
+          invited: patients.filter((p) => p.status === "invite").length,
+          ended: patients.filter((p) => p.status === "termine").length,
+          publishedPlans: patients.filter((p) => store.plans[p.id]?.published).length,
+          meals7d: meals.filter((m) => time(m.date) >= weekAgo).length,
+          patientsActive7d: new Set(meals.filter((m) => time(m.date) >= weekAgo).map((m) => m.patientId)).size,
+          lastActivity: lastActive ? new Date(lastActive).toISOString() : "",
+        };
+      };
+      const rows = accounts.map((a) => ({
+        email: a.email ?? "",
+        name: store.nutritionist[a.nutritionistId]?.name ?? "",
+        cabinet: store.nutritionist[a.nutritionistId]?.cabinet ?? "",
+        officePhone: store.nutritionist[a.nutritionistId]?.officePhone ?? "",
+        role: a.role ?? "pro",
+        disabled: !!a.disabled,
+        createdAt: a.createdAt ?? "",
+        ...stats(a.nutritionistId),
+      }));
+      const sum = (k: "patients" | "active" | "invited" | "ended" | "meals7d" | "patientsActive7d") => rows.reduce((n, r) => n + r[k], 0);
       return {
+        totals: {
+          nutritionists: rows.filter((r) => !r.disabled).length,
+          patients: sum("patients"),
+          active: sum("active"),
+          invited: sum("invited"),
+          ended: sum("ended"),
+          meals7d: sum("meals7d"),
+          patientsActive7d: sum("patientsActive7d"),
+          openCodes: codes.filter((c) => !c.usedAt && c.expiresAt >= now()).length,
+        },
         codes: codes
           .map((c) => ({ ...c, status: c.usedAt ? "used" : c.expiresAt < now() ? "expired" : "open" }))
           .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))),
-        accounts: accounts.map((a) => ({
-          email: a.email ?? "",
-          name: store.nutritionist[a.nutritionistId]?.name ?? "",
-          role: a.role ?? "pro",
-          disabled: !!a.disabled,
-          createdAt: a.createdAt ?? "",
-          patients: count(a.nutritionistId),
-        })),
+        accounts: rows.sort((a, b) => (a.role === "admin" ? -1 : b.role === "admin" ? 1 : a.name.localeCompare(b.name))),
       };
     },
 

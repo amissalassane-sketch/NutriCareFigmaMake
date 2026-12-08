@@ -2,14 +2,15 @@
  * Quelle page afficher. Le même code donne :
  *   ?app=pro      NutriCare Pro, réservée au nutritionniste
  *   ?app=patient  NutriCare, l'app de la personne suivie
+ *   ?app=admin    espace administrateur (comptes nutritionnistes, codes d'accès, activité)
  *   ?app=demo     les deux espaces avec le bouton de bascule, données fictives, rien n'est envoyé au serveur
  *   sans paramètre : la page de présentation (landing), sauf si quelqu'un est déjà connecté
  *                    sur cet appareil : il retrouve alors directement son app.
  */
-export type AppMode = 'landing' | 'demo' | 'pro' | 'patient'
+export type AppMode = 'landing' | 'demo' | 'pro' | 'patient' | 'admin'
 
 const KEY = 'nutricare-app-mode'
-const valid = (v: string | null): v is Exclude<AppMode, 'landing'> => v === 'demo' || v === 'pro' || v === 'patient'
+const valid = (v: string | null): v is Exclude<AppMode, 'landing'> => v === 'demo' || v === 'pro' || v === 'patient' || v === 'admin'
 
 /** Même clé que services/session.ts : une session ouverte sur cet appareil. */
 const hasSession = (mode: string) => {
@@ -35,7 +36,7 @@ function detect(): AppMode {
   if (params.has('code')) return 'patient'
   try {
     const saved = window.localStorage.getItem(KEY)
-    if ((saved === 'pro' || saved === 'patient') && hasSession(saved)) return saved
+    if ((saved === 'pro' || saved === 'patient' || saved === 'admin') && hasSession(saved)) return saved
   } catch {
     // Rien de retenu.
   }
