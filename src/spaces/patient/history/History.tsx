@@ -96,7 +96,7 @@ export default function History() {
         })}
       </div>
 
-      <div className="mt-3 grid grid-cols-1 gap-5 lg:grid-cols-[360px_minmax(0,1fr)] lg:gap-8">
+      <div className="mt-3 grid gap-gutter grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)]">
         <ul aria-label="Totaux de la semaine" className="grid grid-cols-3 self-start rounded-3xl bg-lemon px-4 py-4 text-ink">
           {totals.map((t) => (
             <li key={t.status} className="flex flex-col items-center gap-1 text-center">

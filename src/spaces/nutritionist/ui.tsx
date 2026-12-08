@@ -118,7 +118,7 @@ export function PillButton({
 /** Action principale : en bas de l'écran sur téléphone, dans le flux sur ordinateur. */
 export function MobileAction({ children }: { children: ReactNode }) {
   return (
-    <div className="pb-safe fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-white via-white to-white/0 px-6 pt-6 md:static md:bg-none md:p-0">
+    <div className="pb-safe fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-white via-white to-white/0 px-page pt-6 md:static md:bg-none md:p-0">
       {children}
     </div>
   )

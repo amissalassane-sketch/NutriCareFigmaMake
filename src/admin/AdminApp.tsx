@@ -6,6 +6,7 @@ import {
   Check,
   Copy,
   ExternalLink,
+  Globe,
   Eye,
   EyeOff,
   KeyRound,
@@ -18,11 +19,12 @@ import {
   Stethoscope,
   type LucideIcon,
 } from 'lucide-react'
+import BottomNav from '../components/ui/BottomNav'
 import Logo from '../components/Logo'
 import PrimaryButton from '../components/ui/PrimaryButton'
 import { ApiError, admin, api, auth, formatPhone, getToken, setToken, type AccessCode, type AdminTotals, type ProAccountRow } from '../services/session'
 import { whatsappLink } from '../services/external'
-import { legalHref } from '../legal/routes'
+import { landingHref, legalHref } from '../legal/routes'
 
 type Data = { totals: AdminTotals; codes: AccessCode[]; accounts: ProAccountRow[] }
 type Tab = 'apercu' | 'nutritionnistes' | 'codes'
@@ -80,7 +82,7 @@ function AdminLogin({ onIn }: { onIn: () => void }) {
     }
   }
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-canvas p-4">
+    <div className="flex min-h-svh items-center justify-center bg-canvas p-4">
       <form onSubmit={submit} noValidate className="flex w-full max-w-[440px] flex-col gap-5 rounded-[32px] bg-white p-6 md:p-8">
         <Logo />
         <div>
@@ -180,7 +182,7 @@ function Overview({ data }: { data: Data }) {
   const emptyProfiles = data.accounts.filter((a) => !a.disabled && !a.name)
   return (
     <div className="flex flex-col gap-5">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid gap-gutter grid-cols-2 lg:grid-cols-4">
         <Stat label="Nutritionnistes actifs" value={t.nutritionists} />
         <Stat label="Patients suivis" value={t.active} hint={`${t.invited} invité${t.invited > 1 ? 's' : ''}, ${t.ended} terminé${t.ended > 1 ? 's' : ''}`} />
         <Stat label="Repas enregistrés (7 jours)" value={t.meals7d} hint="Repas partagés et non partagés" />
@@ -356,9 +358,9 @@ function AdminSpace() {
 
   const current = TABS.find((t) => t.id === tab)!
   return (
-    <div className="min-h-dvh bg-white md:flex">
+    <div className="min-h-svh bg-white md:flex">
       <div className="sticky top-0 hidden h-dvh shrink-0 p-3 md:block">
-        <aside className="flex h-full w-[248px] flex-col rounded-3xl bg-canvas p-4 pt-6">
+        <aside className="flex h-full w-[216px] flex-col rounded-3xl bg-canvas p-4 pt-6">
           <div className="px-2">
             <Logo size="sm" />
             <p className="mt-2 flex items-center gap-2 text-[14px] font-bold text-pine">
@@ -382,6 +384,9 @@ function AdminSpace() {
             <a href={`${import.meta.env.BASE_URL}?app=pro`} className="flex h-12 items-center gap-3 rounded-2xl px-3 text-[16px] text-muted hover:bg-white hover:text-ink">
               <ExternalLink size={22} aria-hidden /> Espace nutritionniste
             </a>
+            <a href={landingHref} className="flex h-12 items-center gap-3 rounded-2xl px-3 text-[16px] text-muted hover:bg-white hover:text-ink">
+              <Globe size={22} aria-hidden /> Site NutriCare
+            </a>
             <button type="button" onClick={() => void auth.logout()} className="flex h-12 items-center gap-3 rounded-2xl px-3 text-left text-[16px] text-clay hover:bg-peach">
               <LogOut size={22} aria-hidden /> Se déconnecter
             </button>
@@ -389,7 +394,7 @@ function AdminSpace() {
         </aside>
       </div>
 
-      <main className="pb-safe mx-auto w-full max-w-[1100px] flex-1 px-4 pb-28 pt-6 md:px-8 md:pb-10 md:pt-10">
+      <main className="px-page pb-nav mx-auto w-full max-w-[1100px] flex-1 pt-safe md:pb-10 md:pt-10">
         <header className="mb-6 flex items-center justify-between gap-3">
           <div>
             <p className="flex items-center gap-2 text-[14px] font-bold text-pine md:hidden">
@@ -421,14 +426,16 @@ function AdminSpace() {
       </main>
 
       {/* Menu du bas (téléphone) */}
-      <nav aria-label="Administration" className="pb-safe fixed inset-x-0 bottom-0 z-10 grid grid-cols-3 border-t border-line bg-white px-2 pt-3 md:hidden">
-        {TABS.map(({ id, label, icon: Icon }) => (
-          <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)} className={`flex min-w-0 flex-col items-center gap-1 pb-1 text-[14px] ${tab === id ? 'font-bold text-ink' : 'text-muted'}`}>
-            <Icon size={24} aria-hidden />
-            <span className="max-w-full truncate">{label}</span>
-          </button>
-        ))}
-      </nav>
+      <BottomNav
+        label="Administration"
+        className="md:hidden"
+        items={TABS.map((t) => ({ key: t.id, label: t.label, icon: t.icon }))}
+        active={tab}
+        onSelect={(t) => {
+          setTab(t)
+          window.scrollTo({ top: 0 })
+        }}
+      />
     </div>
   )
 }

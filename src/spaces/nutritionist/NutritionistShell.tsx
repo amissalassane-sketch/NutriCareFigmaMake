@@ -10,6 +10,7 @@ import PlanEditor from './PlanEditor'
 import { Appointments, Plans } from './Tabs'
 import { NutritionistProfile } from './Account'
 import { Avatar } from './ui'
+import BottomNav from '../../components/ui/BottomNav'
 
 type NavItem = { tab: NutritionistTab; label: string; short: string; icon: LucideIcon }
 
@@ -57,10 +58,10 @@ export default function NutritionistShell() {
   else content = <NutritionistProfile />
 
   return (
-    <div className="min-h-dvh bg-white md:flex">
+    <div className="min-h-svh bg-white md:flex">
       {/* Menu latéral (ordinateur) */}
       <div className="sticky top-0 hidden h-dvh shrink-0 p-3 md:block">
-        <aside className={`flex h-full flex-col rounded-3xl bg-canvas transition-[width] duration-200 ${collapsed ? 'w-[72px] p-3' : 'w-[248px] p-4 pt-6'}`}>
+        <aside className={`flex h-full flex-col rounded-3xl bg-canvas transition-[width] duration-200 ${collapsed ? 'w-[72px] p-3' : 'w-[216px] p-4 pt-6'}`}>
           <div className={`flex items-center ${collapsed ? 'justify-center' : 'justify-between gap-3 px-2'}`}>
             {!collapsed && <Logo size="sm" />}
             <button
@@ -119,27 +120,26 @@ export default function NutritionistShell() {
       </div>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="pt-safe px-6 md:hidden">
-          <Logo size="sm" />
+        <header className="pt-safe sticky top-0 z-20 bg-white md:hidden">
+          <div className="px-page flex h-14 items-center">
+            <Logo size="sm" />
+          </div>
         </header>
 
-        <main className={`mx-auto flex w-full max-w-[1200px] flex-1 flex-col gap-5 px-6 pt-5 md:px-8 md:pb-8 md:pt-4 ${showTabs ? 'pb-32' : 'pb-12'}`}>
+        <main className={`px-page mx-auto flex w-full max-w-[1200px] flex-1 flex-col gap-5 pt-4 md:pb-8 md:pt-6 ${showTabs ? 'pb-nav' : 'pb-12'}`}>
           {content}
         </main>
       </div>
 
       {/* Barre d'onglets (téléphone) */}
       {showTabs && (
-        <nav aria-label="Menu principal" className="pb-safe fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 border-t border-line bg-white px-2 pt-3 md:hidden">
-          {nav.map(({ tab: t, short, icon: Icon }) => (
-            <TabButton key={t} active={tab === t} label={short} onClick={() => go(t)}>
-              <Icon size={24} strokeWidth={2} aria-hidden />
-            </TabButton>
-          ))}
-          <TabButton active={tab === 'profil'} label="Profil" onClick={() => go('profil')}>
-            <User size={24} strokeWidth={2} aria-hidden />
-          </TabButton>
-        </nav>
+        <BottomNav
+          label="Menu principal"
+          className="md:hidden"
+          items={[...nav.map((n) => ({ key: n.tab, label: n.short, icon: n.icon })), { key: 'profil' as NutritionistTab, label: 'Profil', icon: User }]}
+          active={tab}
+          onSelect={go}
+        />
       )}
     </div>
   )
@@ -150,19 +150,5 @@ function Tooltip({ label }: { label: string }) {
     <span role="tooltip" className="pointer-events-none absolute left-full z-20 ml-3 hidden whitespace-nowrap rounded-xl bg-ink px-3 py-2 text-sm font-bold text-white shadow-lg group-hover:block group-focus-visible:block">
       {label}
     </span>
-  )
-}
-
-function TabButton({ active, label, onClick, children }: { active: boolean; label: string; onClick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-current={active ? 'page' : undefined}
-      onClick={onClick}
-      className={`flex min-w-0 flex-col items-center gap-1 pb-1 text-sm ${active ? 'font-bold text-ink' : 'text-muted'}`}
-    >
-      {children}
-      <span className="max-w-full truncate">{label}</span>
-    </button>
   )
 }

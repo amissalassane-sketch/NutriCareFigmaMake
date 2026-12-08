@@ -62,7 +62,7 @@ export default function Patients() {
         </button>
       </PageTitle>
 
-      <div className="grid grid-cols-2 gap-3 md:gap-5 lg:grid-cols-3">
+      <div className="grid gap-gutter grid-cols-2 lg:grid-cols-3">
         <div className="rounded-3xl bg-lemon p-5">
           <p className="text-[14px] text-ink/80">Repas appliqués cette semaine</p>
           <p className="mt-2 font-title text-[28px] font-semibold text-ink md:text-[36px]">
@@ -84,7 +84,7 @@ export default function Patients() {
           <h2 id="todo" className="font-sans text-[17px] font-bold text-muted">
             À traiter
           </h2>
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-5">
+          <div className="grid gap-gutter grid-cols-1 lg:grid-cols-2">
             {requests.map((r) => {
               const p = state.patients.find((x) => x.id === r.patientId)
               return (

@@ -10,7 +10,7 @@ import { useAppState, patientIdOf } from '../../../state/AppStateProvider'
 import { initials, shortDate } from '../../../state/demoData'
 import { BackButton } from '../meals/MealOptions'
 import { addToCalendar, telLink, whatsappLink } from '../../../services/external'
-import { legalHref } from '../../../legal/routes'
+import { landingHref, legalHref } from '../../../legal/routes'
 import { DesktopPinHint, PinDots, PinPad, usePin } from '../entry/PinInput'
 
 
@@ -57,7 +57,7 @@ export default function Profile() {
         </div>
       </div>
 
-      <div className="mt-5 grid grid-cols-1 gap-3 lg:grid-cols-2 lg:gap-5">
+      <div className="mt-5 grid gap-gutter grid-cols-1 lg:grid-cols-2">
         <section aria-labelledby="my-nutritionist" className="self-start rounded-3xl bg-white p-6">
           <h2 id="my-nutritionist" className="font-sans text-[16px] font-normal text-muted">
             Mon nutritionniste
@@ -74,7 +74,7 @@ export default function Profile() {
               </p>
             </div>
           </div>
-          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="mt-4 grid gap-gutter grid-cols-1 sm:grid-cols-2">
             {state.nutritionist.officePhone && (
               <>
                 <SecondaryButton
@@ -177,6 +177,8 @@ export default function Profile() {
       <p className="mt-2 text-center text-[14px] text-muted lg:text-left">
         Pour revenir, il faudra votre code d'invitation et votre code PIN.{' '}
         <a href={legalHref('confidentialite')} className="font-bold text-pine underline">Confidentialité</a>
+        {' · '}
+        <a href={landingHref} className="font-bold text-pine underline">Découvrir NutriCare</a>
       </p>
 
       <Dialog

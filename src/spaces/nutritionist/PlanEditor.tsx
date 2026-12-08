@@ -96,7 +96,7 @@ export default function PlanEditor() {
         </p>
       )}
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
+      <div className="grid gap-gutter grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start">
         <div className="flex flex-col gap-5">
           <section className="rounded-3xl bg-canvas p-5 md:p-6">
             <label htmlFor="goal" className="text-[18px] font-bold text-ink">
@@ -296,7 +296,7 @@ function OptionForm({ option, isNew, onClose, onSave, onRemove }: { option: Meal
           <span className="text-[14px] font-bold text-muted">Nom du plat</span>
           <input value={title} onChange={(e) => setTitle(e.target.value)} className={input} />
         </label>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-gutter grid-cols-2">
           <label className="flex flex-col gap-1.5">
             <span className="text-[14px] font-bold text-muted">Temps (min)</span>
             <input inputMode="numeric" value={minutes} onChange={(e) => setMinutes(e.target.value.replace(/\D/g, ''))} className={input} />

@@ -4,7 +4,7 @@ import SecondaryButton from '../../components/ui/SecondaryButton'
 import { APP_MODE } from '../../appMode'
 import { PHONE_HINT, auth, formatPhone, normPhone } from '../../services/session'
 import { useAppState } from '../../state/AppStateProvider'
-import { legalHref } from '../../legal/routes'
+import { landingHref, legalHref } from '../../legal/routes'
 import { Field, Note, PageTitle, Panel, PillButton } from './ui'
 
 const MIN_PASSWORD = 10
@@ -157,7 +157,7 @@ export function NutritionistProfile() {
   return (
     <>
       <PageTitle title="Profil" subtitle="Votre fiche, votre compte" />
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+      <div className="grid gap-gutter grid-cols-1 lg:grid-cols-2">
         <ProfileForm />
         <div className="flex flex-col gap-5">
           {APP_MODE === 'pro' && <PasswordForm isAdmin={role === 'admin'} />}
@@ -172,6 +172,8 @@ export function NutritionistProfile() {
               <a href={legalHref('confidentialite')} target="_blank" rel="noopener" className="font-bold text-pine underline">Politique de confidentialité</a>
               {' · '}
               <a href={legalHref('conditions')} target="_blank" rel="noopener" className="font-bold text-pine underline">Conditions d'utilisation</a>
+              {' · '}
+              <a href={landingHref} className="font-bold text-pine underline">Site NutriCare</a>
             </Note>
           </Panel>
         </div>

@@ -54,7 +54,7 @@ export default function WeeklyCheck() {
         <h2 id="feeling-title" className="font-sans text-[17px] font-bold text-ink">
           Comment s'est passée la semaine ?
         </h2>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid gap-gutter grid-cols-3">
           {(Object.keys(weeklyFeelings) as WeeklyFeeling[]).map((k) => {
             const Icon = feelingIcons[k]
             const active = feeling === k

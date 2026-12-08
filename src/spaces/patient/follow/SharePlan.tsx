@@ -125,7 +125,7 @@ export default function SharePlan() {
                 className="h-12 rounded-2xl bg-canvas px-4 text-[17px] font-normal text-ink outline-none focus:ring-2 focus:ring-lemon"
               />
             </label>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-gutter grid-cols-2">
               <button
                 type="button"
                 onClick={() => {
