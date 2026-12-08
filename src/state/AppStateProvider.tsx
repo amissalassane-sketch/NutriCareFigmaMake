@@ -1,0 +1,489 @@
+import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react'
+import { fetchSharedData, mergeRemoteMealLogs, syncSharedData, type MealLogRecord } from '../services/supabase'
+import {
+  demoNow,
+  initialData,
+  isSameDay,
+  type AppData,
+  type DifficultyKind,
+  type EndReason,
+  type MealMoment,
+  type Patient,
+  type Plan,
+  type ConfirmedMeal,
+  type Cook,
+  type Filters,
+  type LinkRequestReason,
+  type MealOption,
+  type OtherMoment,
+  type WeeklyCheck,
+} from './demoData'
+
+export type View = 'welcome' | 'nutritionist' | 'patient'
+/** N1 Connexion, N1b Mot de passe oublié, N2 Création du compte, puis l'espace. */
+export type NutritionistScreen = 'login' | 'forgot' | 'signup' | 'in'
+/** Pages d'un onglet : liste, N3 Inviter, 10 Fiche, 11 Plan. */
+export type NutritionistPage = 'list' | 'invite' | 'patient' | 'plan'
+export type NutritionistTab = 'patients' | 'plans' | 'rendez-vous' | 'profil'
+export type PatientTab = 'accueil' | 'plan' | 'historique'
+/**
+ * Pages de l'onglet Accueil : 2 Accueil, 5 Options (et 5b), 6 Détail, 6b Changé, 6d Pas pris,
+ * 6c Enregistré, 7 Partager, 8 Point de la semaine.
+ */
+export type PatientPage =
+  | 'home'
+  | 'options'
+  | 'detail'
+  | 'changed'
+  | 'skipped'
+  | 'saved'
+  | 'share'
+  | 'weekly'
+  | 'profile'
+  | 'pin-change'
+/** Écrans d'entrée du patient (A, Ab, B, C, D/Db, E), puis l'app. */
+export type PatientScreen = 'invite' | 'invite-invalid' | 'identity' | 'pin-create' | 'login' | 'request-link' | 'app'
+
+export type PatientAccess = { registered: boolean; pin: string | null; attemptsLeft: number; consentAt: string | null }
+
+export const MAX_PIN_ATTEMPTS = 3
+
+export type AppState = AppData & {
+  access: PatientAccess
+  ui: {
+    view: View
+    nutritionistScreen: NutritionistScreen
+    nutritionistPage: NutritionistPage
+    nutritionistPatientId: string
+    nutritionistTab: NutritionistTab
+    patientTab: PatientTab
+    patientScreen: PatientScreen
+    /** Écran d'où vient la demande de lien (retour et motif). */
+    requestFrom: PatientScreen
+    patientPage: PatientPage
+    selectedOptionId: string | null
+    /** Dernier repas enregistré, montré sur l'écran 6c. */
+    lastMealId: string | null
+    /** Onglet où revenir en quittant les pages 5 et 14 (Accueil, Mon plan ou Historique). */
+    pageFrom: PatientTab
+    /** Mon plan : repas ouvert (liste simple de ses options), hors dîner. */
+    planMoment: OtherMoment | null
+  }
+}
+
+type Action =
+  | { type: 'setView'; view: View }
+  | { type: 'resetDemo' }
+  | { type: 'publishDemoPlan' }
+  | { type: 'openPatientPage'; page: PatientPage; optionId?: string; from?: PatientTab }
+  | { type: 'openPlanMoment'; moment: OtherMoment | null }
+  | { type: 'setSharing'; patientId: string; enabled: boolean }
+  | { type: 'setReminders'; patientId: string; enabled: boolean }
+  | { type: 'changePin'; pin: string }
+  | { type: 'hydrate'; state: AppState }
+  | { type: 'setNutritionistTab'; tab: NutritionistTab }
+  | { type: 'setPatientTab'; tab: PatientTab }
+  | { type: 'goPatientScreen'; screen: PatientScreen }
+  | { type: 'acceptIdentity' }
+  | { type: 'createPin'; pin: string }
+  | { type: 'pinFailed' }
+  | { type: 'unlock' }
+  | { type: 'lock' }
+  | { type: 'addLinkRequest'; patientId: string; reason: LinkRequestReason }
+  | { type: 'resolveLinkRequest'; id: string }
+  | { type: 'addDinnerOption'; patientId: string; option: MealOption }
+  | { type: 'publishPlan'; patientId: string }
+  | { type: 'recordMeal'; meal: Omit<ConfirmedMeal, 'id' | 'date' | 'shared'> }
+  | { type: 'addWeeklyCheck'; check: Omit<WeeklyCheck, 'id' | 'date'> }
+  | { type: 'setCook'; patientId: string; cook: Cook }
+  | { type: 'addDifficulty'; patientId: string; kind: DifficultyKind; text: string; amount?: number; key?: string }
+  | { type: 'addNote'; patientId: string; text: string; topics: string[] }
+  | { type: 'nutritionistAuth'; screen: NutritionistScreen }
+  | { type: 'nutritionistGo'; page: NutritionistPage; tab?: NutritionistTab; patientId?: string }
+  | { type: 'addPatient'; patient: Patient }
+  | { type: 'renewInvite'; patientId: string; code: string; requestId?: string }
+  | { type: 'remindPatients'; ids: string[] }
+  | { type: 'savePlanOption'; patientId: string; moment: MealMoment; option: MealOption }
+  | { type: 'removePlanOption'; patientId: string; moment: MealMoment; optionId: string }
+  | { type: 'setPlanGoal'; patientId: string; goal: string }
+  | { type: 'saveDraft'; patientId: string }
+  | { type: 'endFollowUp'; patientId: string; reason: EndReason }
+  | { type: 'resumeFollowUp'; patientId: string }
+  | { type: 'setNutritionistPref'; key: keyof AppState['nutritionistPrefs']; value: boolean }
+  | { type: 'setFilters'; patientId: string; filters: Filters }
+  | { type: 'mergeRemoteMealLogs'; logs: MealLogRecord[] }
+  | { type: 'setAppointment'; patientId: string; datetime: string }
+
+const uid = () => Math.random().toString(36).slice(2, 10)
+const now = () => demoNow().toISOString()
+
+const updatePlan = (state: AppState, patientId: string, fn: (p: Plan) => Plan): AppState => ({
+  ...state,
+  plans: state.plans.map((p) => (p.patientId === patientId ? fn({ ...p, updatedAt: now() }) : p)),
+})
+const updatePatient = (state: AppState, id: string, fn: (p: Patient) => Patient): AppState => ({
+  ...state,
+  patients: state.patients.map((p) => (p.id === id ? fn(p) : p)),
+})
+
+function reducer(state: AppState, action: Action): AppState {
+  switch (action.type) {
+    case 'nutritionistAuth':
+      return {
+        ...state,
+        ui: { ...state.ui, nutritionistScreen: action.screen, nutritionistTab: 'patients', nutritionistPage: 'list' },
+      }
+    case 'nutritionistGo':
+      return {
+        ...state,
+        ui: {
+          ...state.ui,
+          nutritionistPage: action.page,
+          nutritionistTab: action.tab ?? state.ui.nutritionistTab,
+          nutritionistPatientId: action.patientId ?? state.ui.nutritionistPatientId,
+        },
+      }
+    case 'addPatient': {
+      const empty: Plan = {
+        patientId: action.patient.id,
+        published: false,
+        goalText: action.patient.goal,
+        updatedAt: now(),
+        dinnerOptions: [],
+        otherMeals: { 'petit-dejeuner': [], dejeuner: [], collation: [] },
+      }
+      return {
+        ...state,
+        patients: [...state.patients, action.patient],
+        plans: [...state.plans, empty],
+        settings: { ...state.settings, [action.patient.id]: { reminders: true, sharing: true, sharingChangedAt: null } },
+      }
+    }
+    case 'renewInvite': {
+      const patient = state.patients.find((p) => p.id === action.patientId)
+      if (!patient || patient.status !== 'invite' || state.patients.some((p) => p.id !== action.patientId && p.inviteCode === action.code)) return state
+      const next = updatePatient(state, action.patientId, (p) => ({ ...p, inviteCode: action.code }))
+      return {
+        ...next,
+        linkRequests: next.linkRequests.map((r) => (r.id === action.requestId ? { ...r, status: 'traitee' } : r)),
+      }
+    }
+    case 'remindPatients':
+      return {
+        ...state,
+        patients: state.patients.map((p) => (action.ids.includes(p.id) ? { ...p, remindedAt: now() } : p)),
+      }
+    case 'savePlanOption':
+      return updatePlan(state, action.patientId, (p) => {
+        const list = (action.moment === 'diner' ? p.dinnerOptions : p.otherMeals[action.moment]) as MealOption[]
+        const next = list.some((o) => o.id === action.option.id)
+          ? list.map((o) => (o.id === action.option.id ? action.option : o))
+          : [...list, action.option]
+        return action.moment === 'diner'
+          ? { ...p, published: false, dinnerOptions: next }
+          : { ...p, published: false, otherMeals: { ...p.otherMeals, [action.moment]: next } }
+      })
+    case 'removePlanOption':
+      return updatePlan(state, action.patientId, (p) =>
+        action.moment === 'diner'
+          ? { ...p, dinnerOptions: p.dinnerOptions.filter((o) => o.id !== action.optionId) }
+          : {
+              ...p,
+              otherMeals: {
+                ...p.otherMeals,
+                [action.moment]: (p.otherMeals[action.moment] as MealOption[]).filter((o) => o.id !== action.optionId),
+              },
+            },
+      )
+    case 'setPlanGoal':
+      return updatePlan(state, action.patientId, (p) => ({ ...p, published: false, goalText: action.goal }))
+    case 'saveDraft':
+      return updatePlan(state, action.patientId, (p) => p)
+    case 'endFollowUp':
+      return updatePatient(state, action.patientId, (p) => ({
+        ...p,
+        status: 'termine',
+        endReason: action.reason,
+        endedAt: now(),
+      }))
+    case 'resumeFollowUp':
+      return updatePatient(state, action.patientId, (p) => ({
+        ...p,
+        status: 'actif',
+        endReason: undefined,
+        endedAt: undefined,
+        lastActiveAt: now(),
+      }))
+    case 'setNutritionistPref':
+      return { ...state, nutritionistPrefs: { ...state.nutritionistPrefs, [action.key]: action.value } }
+    case 'resetDemo':
+      return initialState
+    case 'hydrate':
+      return action.state
+    case 'setView':
+      return { ...state, ui: { ...state.ui, view: action.view } }
+    case 'setNutritionistTab':
+      return { ...state, ui: { ...state.ui, nutritionistTab: action.tab, nutritionistPage: 'list' } }
+    case 'setPatientTab':
+      return {
+        ...state,
+        ui: { ...state.ui, patientTab: action.tab, patientPage: 'home', pageFrom: action.tab, planMoment: null },
+      }
+    case 'openPlanMoment':
+      return { ...state, ui: { ...state.ui, patientTab: 'plan', patientPage: 'home', planMoment: action.moment } }
+    case 'setSharing':
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          [action.patientId]: { ...state.settings[action.patientId], sharing: action.enabled, sharingChangedAt: now() },
+        },
+      }
+    case 'setReminders':
+      return {
+        ...state,
+        settings: {
+          ...state.settings,
+          [action.patientId]: { ...state.settings[action.patientId], reminders: action.enabled },
+        },
+      }
+    case 'changePin':
+      return { ...state, access: { ...state.access, pin: action.pin, attemptsLeft: MAX_PIN_ATTEMPTS } }
+    case 'openPatientPage':
+      return {
+        ...state,
+        ui: {
+          ...state.ui,
+          patientTab: 'accueil',
+          patientPage: action.page,
+          selectedOptionId: action.optionId ?? state.ui.selectedOptionId,
+          pageFrom: action.page === 'home' ? 'accueil' : (action.from ?? state.ui.pageFrom),
+        },
+      }
+    case 'publishDemoPlan': {
+      // Démo : ajoute l'option 1 (guidelines) en tête du plan d'Awa, puis publie.
+      const option = state.prefilledDinnerOption
+      return {
+        ...state,
+        plans: state.plans.map((p) =>
+          p.patientId === 'awa'
+            ? {
+                ...p,
+                published: true,
+                updatedAt: now(),
+                dinnerOptions: p.dinnerOptions.some((o) => o.id === option.id)
+                  ? p.dinnerOptions
+                  : [option, ...p.dinnerOptions],
+              }
+            : p,
+        ),
+      }
+    }
+    case 'goPatientScreen':
+      return {
+        ...state,
+        ui: {
+          ...state.ui,
+          patientScreen: action.screen,
+          requestFrom: action.screen === 'request-link' ? state.ui.patientScreen : state.ui.requestFrom,
+        },
+      }
+    case 'acceptIdentity':
+      return { ...state, access: { ...state.access, consentAt: now() }, ui: { ...state.ui, patientScreen: 'pin-create' } }
+    case 'createPin':
+      return {
+        ...state,
+        access: { ...state.access, registered: true, pin: action.pin, attemptsLeft: MAX_PIN_ATTEMPTS },
+        ui: { ...state.ui, patientScreen: 'app', patientTab: 'accueil' },
+      }
+    case 'pinFailed':
+      return { ...state, access: { ...state.access, attemptsLeft: Math.max(0, state.access.attemptsLeft - 1) } }
+    case 'unlock':
+      return {
+        ...state,
+        access: { ...state.access, attemptsLeft: MAX_PIN_ATTEMPTS },
+        // Retour avec le PIN : toujours sur l'accueil, pas sur la page ouverte avant la déconnexion.
+        ui: { ...state.ui, patientScreen: 'app', patientTab: 'accueil', patientPage: 'home', pageFrom: 'accueil', planMoment: null },
+      }
+    case 'lock':
+      return { ...state, ui: { ...state.ui, patientScreen: 'login' } }
+    case 'addLinkRequest':
+      return {
+        ...state,
+        linkRequests: [
+          ...state.linkRequests,
+          { id: uid(), patientId: action.patientId, reason: action.reason, date: now(), status: 'nouvelle' },
+        ],
+      }
+    case 'resolveLinkRequest':
+      return {
+        ...state,
+        linkRequests: state.linkRequests.map((r) => (r.id === action.id ? { ...r, status: 'traitee' } : r)),
+      }
+    case 'addDinnerOption':
+      return {
+        ...state,
+        plans: state.plans.map((p) =>
+          p.patientId === action.patientId ? { ...p, dinnerOptions: [...p.dinnerOptions, action.option] } : p,
+        ),
+      }
+    case 'publishPlan':
+      return {
+        ...state,
+        plans: state.plans.map((p) =>
+          p.patientId === action.patientId ? { ...p, published: true, needsReview: false, updatedAt: now() } : p,
+        ),
+      }
+    case 'recordMeal': {
+      // Enregistre le repas puis ouvre 6c. Partage coupé : le nutritionniste ne le reçoit pas.
+      const shared = state.settings[action.meal.patientId]?.sharing ?? true
+      const meal: ConfirmedMeal = { ...action.meal, id: uid(), date: now(), shared }
+      return {
+        ...state,
+        confirmedMeals: [...state.confirmedMeals, meal],
+        ui: { ...state.ui, patientTab: 'accueil', patientPage: 'saved', lastMealId: meal.id },
+      }
+    }
+    case 'addWeeklyCheck':
+      return { ...state, weeklyChecks: [...state.weeklyChecks, { ...action.check, id: uid(), date: now() }] }
+    case 'setCook':
+      return { ...state, cooks: { ...state.cooks, [action.patientId]: action.cook } }
+    case 'addDifficulty': {
+      const today = demoNow()
+      const duplicate =
+        action.key && state.difficulties.some((d) => d.key === action.key && isSameDay(new Date(d.date), today))
+      if (duplicate) return state
+      const { type: _type, ...difficulty } = action
+      return { ...state, difficulties: [...state.difficulties, { ...difficulty, id: uid(), date: now() }] }
+    }
+    case 'addNote':
+      return {
+        ...state,
+        notes: [
+          ...state.notes,
+          { id: uid(), patientId: action.patientId, text: action.text, topics: action.topics, date: now() },
+        ],
+      }
+    case 'setFilters':
+      return { ...state, filters: { ...state.filters, [action.patientId]: action.filters } }
+    case 'setAppointment': {
+      const at = new Date(action.datetime)
+      return updatePatient(state, action.patientId, (patient) => ({
+        ...patient,
+        appointmentAt: at.toISOString(),
+        nextAppointment: at.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }),
+        nextAppointmentTime: `${at.getHours()} h${at.getMinutes() ? ` ${String(at.getMinutes()).padStart(2, '0')}` : ''}`,
+      }))
+    }
+    case 'mergeRemoteMealLogs':
+      return { ...state, confirmedMeals: mergeRemoteMealLogs(state, action.logs) }
+  }
+}
+
+const initialState: AppState = {
+  ...initialData,
+  access: { registered: false, pin: null, attemptsLeft: MAX_PIN_ATTEMPTS, consentAt: null },
+  ui: {
+    view: 'nutritionist',
+    nutritionistScreen: 'login',
+    nutritionistPage: 'list',
+    nutritionistPatientId: 'awa',
+    nutritionistTab: 'patients',
+    patientTab: 'accueil',
+    patientScreen: 'invite',
+    requestFrom: 'invite',
+    patientPage: 'home',
+    selectedOptionId: null,
+    lastMealId: null,
+    pageFrom: 'accueil',
+    planMoment: null,
+  },
+}
+
+/** Clé du localStorage. Changer la version si la forme des données change. */
+const STORAGE_KEY = 'nutricare-demo-v5'
+
+/** Reprend l'état enregistré dans le navigateur ; sinon, les données de départ. */
+function loadState(): AppState {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY)
+    if (!raw) return initialState
+    const saved = JSON.parse(raw) as Partial<AppState>
+    return {
+      ...initialState,
+      ...saved,
+      access: { ...initialState.access, ...saved.access },
+      ui: { ...initialState.ui, ...saved.ui },
+    }
+  } catch {
+    return initialState
+  }
+}
+
+type Ctx = { state: AppState; dispatch: React.Dispatch<Action> }
+const AppStateContext = createContext<Ctx | null>(null)
+
+/** Un seul état partagé par les deux espaces : une action dans l'un se voit dans l'autre. */
+export default function AppStateProvider({ children }: { children: ReactNode }) {
+  const [state, dispatch] = useReducer(reducer, undefined, loadState)
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    } catch {
+      // Stockage indisponible (navigation privée) : la démo continue en mémoire.
+    }
+  }, [state])
+
+  // Le modèle partagé est écrit dans Supabase après chaque mutation métier.
+  useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      syncSharedData(state).catch(() => {
+        // La démo continue en local si le backend est momentanément indisponible.
+      })
+    }, 400)
+    return () => window.clearTimeout(timeout)
+  }, [
+    state.access.pin,
+    state.confirmedMeals,
+    state.notes,
+    state.patients,
+    state.plans,
+  ])
+
+  // Le stockage KV ne diffuse pas les changements : la fiche active se rafraîchit toutes les 10 secondes.
+  useEffect(() => {
+    if (
+      state.ui.view !== 'nutritionist' ||
+      state.ui.nutritionistScreen !== 'in' ||
+      state.ui.nutritionistPage !== 'patient'
+    ) return
+    const refresh = () => {
+      fetchSharedData()
+        .then((data) => dispatch({ type: 'mergeRemoteMealLogs', logs: data.meal_logs }))
+        .catch(() => {
+          // Le prochain passage réessaiera sans recharger la page.
+        })
+    }
+    refresh()
+    const interval = window.setInterval(refresh, 10_000)
+    return () => window.clearInterval(interval)
+  }, [state.ui.nutritionistPage, state.ui.nutritionistScreen, state.ui.view])
+
+  // Un autre onglet a changé la démo : on reprend son état.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY) dispatch({ type: 'hydrate', state: loadState() })
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+  const value = useMemo(() => ({ state, dispatch }), [state])
+  return <AppStateContext.Provider value={value}>{children}</AppStateContext.Provider>
+}
+
+export function useAppState() {
+  const ctx = useContext(AppStateContext)
+  if (!ctx) throw new Error('useAppState doit être utilisé dans AppStateProvider')
+  return ctx
+}

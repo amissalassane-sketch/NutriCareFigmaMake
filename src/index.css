@@ -1,0 +1,79 @@
+@import url('https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700&family=Outfit:wght@600&display=swap');
+@import 'tailwindcss';
+
+@theme {
+  --font-title: 'Outfit', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Atkinson Hyperlegible Next', ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: #f7f8f5;
+  --color-forest: #14402f;
+  --color-lemon: #cdee86;
+  --color-peach: #fdeedd;
+  --color-lemon-soft: #eef8da;
+  --color-pine: #1f5e46;
+  --color-ink: #14201a;
+  --color-muted: #5b6660;
+  --color-line: #e6e9e3;
+  --color-mist: #f7f8f5;
+  --color-clay: #8a4a12;
+  --color-amber: #e8892b;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-title);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-forest);
+    outline-offset: 2px;
+  }
+}
+
+/* Zones sûres : sous 768 px, 54 px sous l'encoche et 34 px sous la barre d'onglets */
+@utility pt-safe {
+  padding-top: max(16px, env(safe-area-inset-top));
+  @media (width < 768px) {
+    padding-top: max(54px, env(safe-area-inset-top));
+  }
+}
+@utility pb-safe {
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+  @media (width < 768px) {
+    padding-bottom: max(34px, env(safe-area-inset-bottom));
+  }
+}
+
+/* Panneau qui monte du bas */
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@utility sheet-up {
+  animation: sheet-up 240ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
