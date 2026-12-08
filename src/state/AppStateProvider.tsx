@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react'
-import { fetchSharedData, mergeRemoteMealLogs, syncSharedData, type MealLogRecord } from '../services/supabase'
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from 'react'
+import { denormalize, normalize, supabaseTransport, syncOnce, type Store, type SyncedData } from '../services/sync'
 import {
   demoNow,
   initialData,
@@ -111,7 +111,7 @@ type Action =
   | { type: 'resumeFollowUp'; patientId: string }
   | { type: 'setNutritionistPref'; key: keyof AppState['nutritionistPrefs']; value: boolean }
   | { type: 'setFilters'; patientId: string; filters: Filters }
-  | { type: 'mergeRemoteMealLogs'; logs: MealLogRecord[] }
+  | { type: 'applyRemote'; data: SyncedData }
   | { type: 'setAppointment'; patientId: string; datetime: string }
 
 const uid = () => Math.random().toString(36).slice(2, 10)
@@ -375,8 +375,9 @@ function reducer(state: AppState, action: Action): AppState {
         nextAppointmentTime: `${at.getHours()} h${at.getMinutes() ? ` ${String(at.getMinutes()).padStart(2, '0')}` : ''}`,
       }))
     }
-    case 'mergeRemoteMealLogs':
-      return { ...state, confirmedMeals: mergeRemoteMealLogs(state, action.logs) }
+    case 'applyRemote':
+      // Données venues de Supabase : l'écran ouvert (ui) et le PIN de cet appareil (access) ne changent pas.
+      return { ...state, ...action.data }
   }
 }
 
@@ -420,6 +421,44 @@ function loadState(): AppState {
   }
 }
 
+/** Dernière version du serveur connue par cet appareil, pour savoir ce qui a changé ici. */
+const BASE_KEY = 'nutricare-sync-base-v1'
+function loadBase(): Store {
+  try {
+    return JSON.parse(window.localStorage.getItem(BASE_KEY) ?? '{}') as Store
+  } catch {
+    return {}
+  }
+}
+function saveBase(base: Store) {
+  try {
+    window.localStorage.setItem(BASE_KEY, JSON.stringify(base))
+  } catch {
+    // Stockage indisponible : la base reste en mémoire.
+  }
+}
+
+/**
+ * Le résultat d'un passage a été calculé à partir de l'état du début du passage.
+ * Ce qui a changé ici depuis (« latest » différent de « sentStore ») est gardé.
+ */
+function mergeLatest(latest: Store, sentStore: Store, merged: Store): Store {
+  const out: Store = {}
+  for (const c of new Set([...Object.keys(latest), ...Object.keys(merged)])) {
+    const l = latest[c] ?? {}
+    const m = merged[c] ?? {}
+    const sent = sentStore[c] ?? {}
+    const result: Record<string, unknown> = {}
+    for (const k of new Set([...Object.keys(l), ...Object.keys(m)])) {
+      const changedSince = JSON.stringify(l[k]) !== JSON.stringify(sent[k])
+      const v = changedSince ? l[k] : m[k]
+      if (v !== undefined) result[k] = v
+    }
+    out[c] = result
+  }
+  return out
+}
+
 type Ctx = { state: AppState; dispatch: React.Dispatch<Action> }
 const AppStateContext = createContext<Ctx | null>(null)
 
@@ -435,40 +474,56 @@ export default function AppStateProvider({ children }: { children: ReactNode }) 
     }
   }, [state])
 
-  // Le modèle partagé est écrit dans Supabase après chaque mutation métier.
-  useEffect(() => {
-    const timeout = window.setTimeout(() => {
-      syncSharedData(state).catch(() => {
-        // La démo continue en local si le backend est momentanément indisponible.
-      })
-    }, 400)
-    return () => window.clearTimeout(timeout)
-  }, [
-    state.access.pin,
-    state.confirmedMeals,
-    state.notes,
-    state.patients,
-    state.plans,
-  ])
+  // Synchronisation avec Supabase, la source de vérité. Voir src/services/sync.ts.
+  const stateRef = useRef(state)
+  stateRef.current = state
+  const baseRef = useRef<Store>(loadBase())
+  const running = useRef(false)
+  const again = useRef(false)
 
-  // Le stockage KV ne diffuse pas les changements : la fiche active se rafraîchit toutes les 10 secondes.
-  useEffect(() => {
-    if (
-      state.ui.view !== 'nutritionist' ||
-      state.ui.nutritionistScreen !== 'in' ||
-      state.ui.nutritionistPage !== 'patient'
-    ) return
-    const refresh = () => {
-      fetchSharedData()
-        .then((data) => dispatch({ type: 'mergeRemoteMealLogs', logs: data.meal_logs }))
-        .catch(() => {
-          // Le prochain passage réessaiera sans recharger la page.
-        })
+  const runSync = useRef(async () => {
+    if (running.current) {
+      again.current = true
+      return
     }
-    refresh()
-    const interval = window.setInterval(refresh, 10_000)
-    return () => window.clearInterval(interval)
-  }, [state.ui.nutritionistPage, state.ui.nutritionistScreen, state.ui.view])
+    running.current = true
+    try {
+      do {
+        again.current = false
+        const sent = normalize(stateRef.current)
+        const result = await syncOnce(sent, baseRef.current, supabaseTransport)
+        baseRef.current = result.base
+        saveBase(result.base)
+        // On refusionne avec l'état le plus récent : une action faite pendant l'aller-retour n'est pas perdue.
+        const latest = normalize(stateRef.current)
+        const data = denormalize(mergeLatest(latest, sent, result.merged), stateRef.current)
+        if (JSON.stringify(normalize(data)) !== JSON.stringify(latest)) dispatch({ type: 'applyRemote', data })
+      } while (again.current)
+    } catch {
+      // Hors ligne ou serveur indisponible : la démo continue en local, le prochain passage réessaie.
+    } finally {
+      running.current = false
+    }
+  })
+
+  // Envoi peu après chaque modification des données (pas de l'écran ouvert).
+  const dataKey = JSON.stringify(normalize(state))
+  useEffect(() => {
+    const timeout = window.setTimeout(() => void runSync.current(), 400)
+    return () => window.clearTimeout(timeout)
+  }, [dataKey])
+
+  // Lecture au démarrage puis toutes les 10 secondes : le stockage KV ne diffuse pas les changements.
+  useEffect(() => {
+    void runSync.current()
+    const interval = window.setInterval(() => void runSync.current(), 10_000)
+    const onFocus = () => void runSync.current()
+    window.addEventListener('focus', onFocus)
+    return () => {
+      window.clearInterval(interval)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [])
 
   // Un autre onglet a changé la démo : on reprend son état.
   useEffect(() => {

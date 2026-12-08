@@ -3,8 +3,6 @@ import { cors } from "npm:hono/cors";
 import { logger } from "npm:hono/logger";
 import * as kv from "./kv_store.tsx";
 const app = new Hono();
-const TABLES = ["nutritionists", "patients", "plan_meals", "meal_logs", "notes", "appointments"] as const;
-const reasons = new Set(["budget", "temps", "ingredient_manquant", "repas_familial", "envie", "autre"]);
 
 // Enable logger
 app.use('*', logger(console.log));
@@ -26,53 +24,83 @@ app.get("/make-server-6873370d/health", (c) => {
   return c.json({ status: "ok" });
 });
 
-app.get("/make-server-6873370d/data", async (c) => {
-  const nutritionistId = c.req.query("nutritionist_id");
-  if (!nutritionistId) return c.json({ error: "nutritionist_id requis" }, 400);
-  const stored = Object.fromEntries(
-    await Promise.all(TABLES.map(async (table) => [table, (await kv.get(`nutricare:${table}`)) ?? []])),
-  ) as Record<(typeof TABLES)[number], any[]>;
-  const patients = stored.patients.filter((patient) => patient.nutritionist_id === nutritionistId);
-  const patientIds = new Set(patients.map((patient) => patient.id));
-  return c.json({
-    nutritionists: stored.nutritionists.filter((nutritionist) => nutritionist.id === nutritionistId),
-    patients,
-    plan_meals: stored.plan_meals.filter((meal) => patientIds.has(meal.patient_id)),
-    meal_logs: stored.meal_logs.filter((log) => patientIds.has(log.patient_id)),
-    notes: stored.notes.filter((note) => patientIds.has(note.patient_id)),
-    appointments: stored.appointments.filter((appointment) => patientIds.has(appointment.patient_id)),
-  });
+// Stockage par enregistrement : une clé par enregistrement (nc2:<collection>:<clé>).
+// Chaque appareil n'envoie que ce qu'il a modifié, donc deux appareils ne s'effacent plus.
+const COLLECTIONS = new Set([
+  "patients", "plans", "confirmedMeals", "weeklyChecks", "difficulties", "notes", "linkRequests",
+  "settings", "cooks", "weeklyPoints", "filters", "nutritionist", "nutritionistPrefs",
+]);
+const STATUSES = new Set(["suivi", "change", "saute"]);
+const REASONS = new Set(["budget", "temps", "ingredient_manquant", "repas_familial", "envie", "autre"]);
+const PREFIX = "nc2:";
+
+app.get("/make-server-6873370d/store", async (c) => {
+  const rows = (await kv.getByPrefix(PREFIX)) as { c: string; k: string; v: unknown }[];
+  const store: Record<string, Record<string, unknown>> = {};
+  for (const name of COLLECTIONS) store[name] = {};
+  for (const row of rows) {
+    if (row && COLLECTIONS.has(row.c)) store[row.c][row.k] = row.v;
+  }
+  return c.json({ store });
 });
 
-app.post("/make-server-6873370d/data", async (c) => {
-  const body = await c.req.json();
-  const nutritionistId = body?.nutritionist_id;
-  const data = body?.data;
-  if (!nutritionistId || !data || TABLES.some((table) => !Array.isArray(data[table]))) {
-    return c.json({ error: "Structure de données invalide" }, 400);
+// Applique les opérations valides et renvoie celles qui sont refusées (l'appareil reprend alors la version du serveur).
+app.post("/make-server-6873370d/store", async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const ops = body?.ops;
+  if (!Array.isArray(ops) || ops.length > 100) return c.json({ error: "Liste d'opérations invalide" }, 400);
+  const rejected: { c: string; k: string; error: string }[] = [];
+  const accepted: { c: string; k: string; v?: unknown }[] = [];
+  let codes: Map<string, string> | null = null;
+  for (const op of ops) {
+    const refuse = (error: string) => rejected.push({ c: String(op?.c), k: String(op?.k), error });
+    if (!op || !COLLECTIONS.has(op.c) || typeof op.k !== "string" || !op.k || op.k.length > 120 || op.k.includes(":")) {
+      refuse("Opération invalide");
+      continue;
+    }
+    if (op.v !== undefined && JSON.stringify(op.v).length > 50_000) {
+      refuse("Enregistrement trop lourd");
+      continue;
+    }
+    if (op.c === "confirmedMeals" && op.v !== undefined) {
+      const meal = op.v as { status?: string; reason?: string | null };
+      if (!STATUSES.has(meal.status ?? "")) {
+        refuse("status invalide");
+        continue;
+      }
+      if (meal.reason !== undefined && meal.reason !== null && !REASONS.has(meal.reason)) {
+        refuse("reason invalide");
+        continue;
+      }
+    }
+    if (op.c === "patients" && op.v !== undefined) {
+      const code = (op.v as { inviteCode?: string }).inviteCode;
+      if (typeof code !== "string" || code.length !== 6) {
+        refuse("Le code d'invitation doit contenir 6 caractères");
+        continue;
+      }
+      if (!codes) {
+        const rows = (await kv.getByPrefix(`${PREFIX}patients:`)) as { k: string; v: { inviteCode?: string } }[];
+        codes = new Map(rows.map((row) => [row.k, row.v?.inviteCode ?? ""]));
+      }
+      if ([...codes].some(([k, other]) => k !== op.k && other === code)) {
+        refuse("Ce code d'invitation est déjà utilisé");
+        continue;
+      }
+      codes.set(op.k, code);
+    }
+    accepted.push(op);
   }
-  if (data.patients.some((patient) => patient.nutritionist_id !== nutritionistId)) {
-    return c.json({ error: "Accès à un autre nutritionniste interdit" }, 403);
+  const upserts = accepted.filter((op) => op.v !== undefined);
+  const deletes = accepted.filter((op) => op.v === undefined);
+  if (upserts.length) {
+    await kv.mset(
+      upserts.map((op) => `${PREFIX}${op.c}:${op.k}`),
+      upserts.map((op) => ({ c: op.c, k: op.k, v: op.v })),
+    );
   }
-  const codes = data.patients.map((patient) => patient.invite_code);
-  if (new Set(codes).size !== codes.length || codes.some((code) => typeof code !== "string" || code.length !== 6)) {
-    return c.json({ error: "Les codes d'invitation doivent être uniques et contenir 6 caractères" }, 400);
-  }
-  if (data.plan_meals.some((meal) => typeof meal.published !== "boolean")) {
-    return c.json({ error: "published doit être un booléen" }, 400);
-  }
-  if (
-    data.meal_logs.some((log) =>
-      log.status === "suivi" ? log.reason !== null : !reasons.has(log.reason)
-    )
-  ) {
-    return c.json({ error: "reason est invalide pour le statut du repas" }, 400);
-  }
-  await kv.mset(
-    TABLES.map((table) => `nutricare:${table}`),
-    TABLES.map((table) => data[table]),
-  );
-  return c.json({ success: true });
+  if (deletes.length) await kv.mdel(deletes.map((op) => `${PREFIX}${op.c}:${op.k}`));
+  return c.json({ success: true, rejected });
 });
 
 Deno.serve(app.fetch);
