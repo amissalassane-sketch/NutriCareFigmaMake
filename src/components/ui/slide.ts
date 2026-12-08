@@ -12,12 +12,15 @@ const reducedMotion = () => {
   }
 }
 
-/** Vrai si le bouton est déjà en train de glisser (évite un double clic). */
-export const isSliding = (el: HTMLElement) => el.hasAttribute('data-sliding')
+/**
+ * Vrai pendant le glissement qui précède l'action : un second clic est ignoré.
+ * (Le rond peut rester à droite un peu plus longtemps sans bloquer le bouton.)
+ */
+export const isSliding = (el: HTMLElement) => el.hasAttribute('data-slide-lock')
 
 /**
  * Fait glisser le rond, puis lance `then` une fois le glissement fini.
- * Sans `then` (bouton d'envoi de formulaire), seule l'animation joue.
+ * Sans `then` (bouton d'envoi de formulaire), seule l'animation joue et rien n'est bloqué.
  */
 export function slide(el: HTMLElement, then?: () => void) {
   if (reducedMotion()) {
@@ -25,7 +28,9 @@ export function slide(el: HTMLElement, then?: () => void) {
     return
   }
   el.setAttribute('data-sliding', '')
+  if (then) el.setAttribute('data-slide-lock', '')
   window.setTimeout(() => {
+    el.removeAttribute('data-slide-lock')
     then?.()
     // Si le bouton est toujours affiché, le rond revient à sa place.
     window.setTimeout(() => el.removeAttribute('data-sliding'), 450)

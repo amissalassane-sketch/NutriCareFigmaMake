@@ -38,8 +38,18 @@ const DATA = "nc2:";
 const SESSION = "ncsess:";
 const PIN = "ncauth:pin:";
 const PRO = "ncauth:pro:";
+const RATE = "ncrate:";
 const SESSION_DAYS = 30;
 export const MAX_PIN_ATTEMPTS = 3;
+
+/**
+ * Limites contre les essais au hasard (codes d'invitation, mot de passe).
+ * Seuls les échecs comptent, sur une fenêtre de 15 minutes.
+ */
+export const RATE_WINDOW_MS = 15 * 60_000;
+export const MAX_CODE_FAILS_PER_IP = 10;
+export const MAX_PRO_FAILS_PER_IP = 10;
+export const MAX_PRO_FAILS_PER_EMAIL = 5;
 
 /** Compte du cabinet, lu dans les secrets du serveur (jamais écrit dans le code public). */
 export type ProAccount = { email: string; password: string; nutritionistId: string };
@@ -109,6 +119,34 @@ export function createService(kv: Kv, now: () => number = Date.now, proAccount?:
     return s;
   }
 
+  /* Compteurs d'échecs : ncrate:<type>:<clé> = { count, start } */
+  async function rateKey(bucket: string, key: string) {
+    // La clé (IP, e-mail) est hachée : pas d'adresse en clair dans la base.
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${bucket}:${key}`));
+    return `${RATE}${bucket}:${hex(digest).slice(0, 32)}`;
+  }
+
+  async function checkRate(bucket: string, key: string | undefined, max: number) {
+    if (!key) return;
+    const rec = await kv.get(await rateKey(bucket, key));
+    if (rec && now() - rec.start < RATE_WINDOW_MS && rec.count >= max) {
+      const wait = Math.ceil((rec.start + RATE_WINDOW_MS - now()) / 60_000);
+      throw new HttpError(429, `Trop d'essais. Réessayez dans ${wait} minute${wait > 1 ? "s" : ""}.`, { retryInMinutes: wait });
+    }
+  }
+
+  async function countFail(bucket: string, key: string | undefined) {
+    if (!key) return;
+    const k = await rateKey(bucket, key);
+    const rec = await kv.get(k);
+    const fresh = !rec || now() - rec.start >= RATE_WINDOW_MS;
+    await kv.set(k, fresh ? { count: 1, start: now() } : { ...rec, count: rec.count + 1 });
+  }
+
+  async function clearFails(bucket: string, key: string | undefined) {
+    if (key) await kv.del(await rateKey(bucket, key));
+  }
+
   async function findPatientByCode(code: string) {
     const rows = (await kv.getByPrefix(`${DATA}patients:`)) as Row[];
     return rows.map((r) => r.v).find((p) => p?.inviteCode === code && p.status !== "termine");
@@ -140,9 +178,11 @@ export function createService(kv: Kv, now: () => number = Date.now, proAccount?:
   }
 
   return {
-    async loginPro(email: unknown, password: unknown) {
+    async loginPro(email: unknown, password: unknown, ip?: string) {
       const mail = typeof email === "string" ? email.trim().toLowerCase() : "";
       if (!mail || typeof password !== "string") throw new HttpError(400, "E-mail et mot de passe requis");
+      await checkRate("pro-ip", ip, MAX_PRO_FAILS_PER_IP);
+      await checkRate("pro-mail", mail, MAX_PRO_FAILS_PER_EMAIL);
       let account = await kv.get(PRO + mail);
       // Le compte du cabinet est créé à la première connexion, à partir des secrets du serveur.
       // Si les secrets changent (nouveau mot de passe), le compte suit.
@@ -155,15 +195,22 @@ export function createService(kv: Kv, now: () => number = Date.now, proAccount?:
         }
       }
       if (!account || !sameText(await hashSecret(password, account.salt), account.hash)) {
+        await countFail("pro-ip", ip);
+        await countFail("pro-mail", mail);
         throw new HttpError(401, "E-mail ou mot de passe incorrect");
       }
+      await clearFails("pro-mail", mail);
       return { token: await newSession({ role: "pro", nutritionistId: account.nutritionistId }) };
     },
 
     /** Écran « C'est bien vous ? » : juste de quoi se reconnaître, téléphone masqué. */
-    async checkCode(code: unknown) {
+    async checkCode(code: unknown, ip?: string) {
+      await checkRate("code-ip", ip, MAX_CODE_FAILS_PER_IP);
       const patient = await findPatientByCode(normCode(code));
-      if (!patient) throw new HttpError(404, "Ce code n'existe pas ou a expiré");
+      if (!patient) {
+        await countFail("code-ip", ip);
+        throw new HttpError(404, "Ce code n'existe pas ou a expiré");
+      }
       const pin = await kv.get(PIN + patient.id);
       const doctor = ((await kv.get(`${DATA}nutritionist:main`)) as Row | null)?.v?.name ?? "votre nutritionniste";
       return {
@@ -177,10 +224,14 @@ export function createService(kv: Kv, now: () => number = Date.now, proAccount?:
     },
 
     /** Première connexion : le code d'invitation et un nouveau PIN. */
-    async claim(code: unknown, pin: unknown) {
+    async claim(code: unknown, pin: unknown, ip?: string) {
       if (!validPin(pin)) throw new HttpError(400, "Le PIN doit contenir 4 chiffres");
+      await checkRate("code-ip", ip, MAX_CODE_FAILS_PER_IP);
       const patient = await findPatientByCode(normCode(code));
-      if (!patient) throw new HttpError(404, "Ce code n'existe pas ou a expiré");
+      if (!patient) {
+        await countFail("code-ip", ip);
+        throw new HttpError(404, "Ce code n'existe pas ou a expiré");
+      }
       if (await kv.get(PIN + patient.id)) throw new HttpError(409, "Ce compte a déjà un PIN");
       const salt = randomToken();
       await kv.set(PIN + patient.id, { salt, hash: await hashSecret(pin, salt), attempts: 0 });
@@ -206,10 +257,24 @@ export function createService(kv: Kv, now: () => number = Date.now, proAccount?:
       return { token: await newSession({ role: "patient", patientId }) };
     },
 
-    async changePin(token: string | null | undefined, pin: unknown) {
+    /** Changer de PIN demande l'ancien : il n'est gardé nulle part ailleurs que haché ici. */
+    async changePin(token: string | null | undefined, pin: unknown, currentPin: unknown) {
       const s = await session(token);
       if (s.role !== "patient") throw new HttpError(403, "Réservé au patient");
       if (!validPin(pin)) throw new HttpError(400, "Le PIN doit contenir 4 chiffres");
+      if (!validPin(currentPin)) throw new HttpError(400, "Code actuel requis");
+      const record = await kv.get(PIN + s.patientId);
+      if (!record) throw new HttpError(404, "Aucun PIN pour ce compte");
+      if (record.attempts >= MAX_PIN_ATTEMPTS) throw new HttpError(423, "Code bloqué", { attemptsLeft: 0 });
+      if (!sameText(await hashSecret(currentPin, record.salt), record.hash)) {
+        const attempts = record.attempts + 1;
+        await kv.set(PIN + s.patientId, { ...record, attempts });
+        throw new HttpError(attempts >= MAX_PIN_ATTEMPTS ? 423 : 401, "Code actuel incorrect", {
+          attemptsLeft: Math.max(0, MAX_PIN_ATTEMPTS - attempts),
+          wrongCurrent: true,
+        });
+      }
+      if (pin === currentPin) throw new HttpError(400, "C'est votre code actuel. Choisissez-en un autre.");
       const salt = randomToken();
       await kv.set(PIN + s.patientId, { salt, hash: await hashSecret(pin, salt), attempts: 0 });
       return { success: true };

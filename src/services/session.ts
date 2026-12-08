@@ -85,7 +85,7 @@ export const auth = {
     setToken((await api<{ token: string }>('/auth/claim', { body: { code, pin } })).token),
   patient: async (patientId: string, pin: string) =>
     setToken((await api<{ token: string }>('/auth/patient', { body: { patientId, pin } })).token),
-  changePin: (pin: string) => api('/auth/pin', { body: { pin } }),
+  changePin: (pin: string, currentPin: string) => api('/auth/pin', { body: { pin, currentPin } }),
   resetPin: (patientId: string) => api('/auth/reset-pin', { body: { patientId } }),
   logout: async () => {
     await api('/auth/logout', { body: {} }).catch(() => {})

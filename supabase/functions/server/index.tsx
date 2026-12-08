@@ -47,24 +47,31 @@ async function handle(c: any, run: () => Promise<unknown>) {
 }
 const body = (c: any) => c.req.json().catch(() => ({}));
 const token = (c: any) => c.req.header(SESSION_HEADER);
+/** Adresse du client (première de x-forwarded-for), pour limiter les essais au hasard. */
+const ip = (c: any): string | undefined =>
+  c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || c.req.header("cf-connecting-ip") || undefined;
 
 app.post("/make-server-6873370d/auth/pro", (c) =>
   handle(c, async () => {
     const b = await body(c);
-    return service.loginPro(b.email, b.password);
+    return service.loginPro(b.email, b.password, ip(c));
   }));
-app.post("/make-server-6873370d/auth/code", (c) => handle(c, async () => service.checkCode((await body(c)).code)));
+app.post("/make-server-6873370d/auth/code", (c) => handle(c, async () => service.checkCode((await body(c)).code, ip(c))));
 app.post("/make-server-6873370d/auth/claim", (c) =>
   handle(c, async () => {
     const b = await body(c);
-    return service.claim(b.code, b.pin);
+    return service.claim(b.code, b.pin, ip(c));
   }));
 app.post("/make-server-6873370d/auth/patient", (c) =>
   handle(c, async () => {
     const b = await body(c);
     return service.loginPatient(b.patientId, b.pin);
   }));
-app.post("/make-server-6873370d/auth/pin", (c) => handle(c, async () => service.changePin(token(c), (await body(c)).pin)));
+app.post("/make-server-6873370d/auth/pin", (c) =>
+  handle(c, async () => {
+    const b = await body(c);
+    return service.changePin(token(c), b.pin, b.currentPin);
+  }));
 app.post("/make-server-6873370d/auth/reset-pin", (c) =>
   handle(c, async () => service.resetPin(token(c), (await body(c)).patientId)));
 app.post("/make-server-6873370d/auth/logout", (c) => handle(c, () => service.logout(token(c))));

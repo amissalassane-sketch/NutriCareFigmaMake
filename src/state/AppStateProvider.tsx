@@ -267,7 +267,7 @@ function reducer(state: AppState, action: Action): AppState {
         },
       }
     case 'changePin':
-      return { ...state, access: { ...state.access, pin: action.pin, attemptsLeft: MAX_PIN_ATTEMPTS } }
+      return { ...state, access: { ...state.access, pin: keepPin(action.pin), attemptsLeft: MAX_PIN_ATTEMPTS } }
     case 'openPatientPage':
       return {
         ...state,
@@ -334,7 +334,7 @@ function reducer(state: AppState, action: Action): AppState {
         settings: state.settings[pid]
           ? state.settings
           : { ...state.settings, [pid]: { reminders: true, sharing: true, sharingChangedAt: null } },
-        access: { ...state.access, registered: true, pin: action.pin, attemptsLeft: MAX_PIN_ATTEMPTS },
+        access: { ...state.access, registered: true, pin: keepPin(action.pin), attemptsLeft: MAX_PIN_ATTEMPTS },
         ui: { ...state.ui, patientScreen: 'app', patientTab: 'accueil' },
       }
     }
@@ -471,6 +471,11 @@ const initialState: AppState = {
   },
 }
 
+/** Le PIN n'est gardé dans l'état que pour la démo locale ; ailleurs, le serveur seul le connaît (haché). */
+function keepPin(pin: string) {
+  return APP_MODE === 'demo' ? pin : null
+}
+
 /** Clé du localStorage. Changer la version si la forme des données change. */
 const STORAGE_KEY = APP_MODE === 'demo' ? 'nutricare-demo-v5' : `nutricare-${APP_MODE}-v2`
 
@@ -483,7 +488,10 @@ function loadState(): AppState {
     const ui = { ...initialState.ui, ...saved.ui, ...(APP_MODE === 'demo' ? {} : { view: initialState.ui.view }) }
     // Arrivée par un lien d'invitation : on repart de l'écran du code, pas d'une erreur précédente.
     if (new URLSearchParams(window.location.search).has('code') && ui.patientScreen === 'invite-invalid') ui.patientScreen = 'invite'
-    return { ...initialState, ...saved, access: { ...initialState.access, ...saved.access }, ui }
+    const access = { ...initialState.access, ...saved.access }
+    // Hors démo, le PIN n'est jamais gardé sur le téléphone (efface aussi les anciennes copies).
+    if (APP_MODE !== 'demo') access.pin = null
+    return { ...initialState, ...saved, access, ui }
   } catch {
     return initialState
   }
