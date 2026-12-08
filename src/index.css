@@ -79,8 +79,9 @@
 }
 
 /*
-  Bouton pilule à rond citron : au survol (ou au focus clavier), le rond glisse
-  jusqu'à l'autre bout du bouton. Variables posées sur le bouton :
+  Bouton pilule à rond citron : au clic, le rond glisse jusqu'à l'autre bout
+  du bouton, puis l'action se lance (voir components/ui/slide.ts).
+  Variables posées sur le bouton :
   --dot           diamètre du rond
   --slide-extra   écart entre le padding droit et le padding gauche
   --slide-label   déplacement du libellé (0 quand il reste centré)
@@ -90,22 +91,18 @@
   .slide-label {
     position: relative;
     left: 0;
-    transition: left 450ms cubic-bezier(0.65, 0, 0.35, 1);
+    transition: left 380ms cubic-bezier(0.65, 0, 0.35, 1);
   }
-  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-    .slide-btn:not(:disabled):hover .slide-dot {
-      left: calc(100% - var(--dot) + var(--slide-extra, 0px));
-    }
-    .slide-btn:not(:disabled):hover .slide-label {
-      left: var(--slide-label, 0px);
-    }
+  .slide-btn[data-sliding] .slide-dot {
+    left: calc(100% - var(--dot) + var(--slide-extra, 0px));
   }
-  @media (prefers-reduced-motion: no-preference) {
-    .slide-btn:focus-visible .slide-dot {
-      left: calc(100% - var(--dot) + var(--slide-extra, 0px));
-    }
-    .slide-btn:focus-visible .slide-label {
-      left: var(--slide-label, 0px);
+  .slide-btn[data-sliding] .slide-label {
+    left: var(--slide-label, 0px);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .slide-dot,
+    .slide-label {
+      transition: none;
     }
   }
 }

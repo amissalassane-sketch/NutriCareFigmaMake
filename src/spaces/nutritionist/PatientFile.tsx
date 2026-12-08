@@ -24,6 +24,7 @@ import {
   type DifficultyCount,
 } from '../../state/followUp'
 import { Avatar, BackLink, MobileAction, PillButton, ProgressBar } from './ui'
+import { isSliding, slide } from '../../components/ui/slide'
 
 const icons: Record<DifficultyCount['icon'], LucideIcon> = { wallet: Wallet, pot: CookingPot, users: Users, basket: ShoppingBasket, other: CircleAlert }
 const noteTopics = ['Budget', 'Temps', 'Famille', 'Portions', 'Aliments', 'Motivation', 'Rendez-vous']
@@ -83,7 +84,7 @@ export default function PatientFile() {
             </PillButton>
           )}
           <span className="hidden md:block">
-            <button type="button" onClick={() => setNoteOpen(true)} className="slide-btn flex h-12 items-center gap-3 rounded-full bg-forest pl-1.5 pr-5 font-bold text-white hover:bg-[#0f3326] [--dot:36px] [--slide-extra:14px] [--slide-label:-34px]">
+            <button type="button" onClick={(e) => !isSliding(e.currentTarget) && slide(e.currentTarget, () => setNoteOpen(true))} className="slide-btn flex h-12 items-center gap-3 rounded-full bg-forest pl-1.5 pr-5 font-bold text-white hover:bg-[#0f3326] [--dot:36px] [--slide-extra:14px] [--slide-label:-34px]">
               <span className="slide-dot flex size-9 items-center justify-center rounded-full bg-lemon text-ink">
                 <Plus size={20} aria-hidden />
               </span>
