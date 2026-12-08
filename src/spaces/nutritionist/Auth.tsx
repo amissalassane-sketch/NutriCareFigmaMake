@@ -1,10 +1,14 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, Send } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Eye, EyeOff } from 'lucide-react'
 import Logo from '../../components/Logo'
 import PrimaryButton from '../../components/ui/PrimaryButton'
 import { useAppState } from '../../state/AppStateProvider'
 import { APP_MODE } from '../../appMode'
-import { auth } from '../../services/session'
+import { PHONE_HINT, auth, normPhone } from '../../services/session'
+import { CONTACT_EMAIL } from '../../legal/contact'
+import { legalHref } from '../../legal/routes'
+
+const MIN_PASSWORD = 10
 import { Checkbox, Field } from './ui'
 
 const img = (name: string) => `${import.meta.env.BASE_URL}images/${name}`
@@ -50,6 +54,7 @@ function Login() {
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (busy) return
+    if (!email.trim() || !password) return setError('Indiquez votre adresse e-mail et votre mot de passe.')
     setBusy(true)
     setError(null)
     try {
@@ -63,109 +68,182 @@ function Login() {
     }
   }
   return (
-    <form onSubmit={submit} className="flex flex-col gap-5">
+    <form onSubmit={submit} noValidate className="flex flex-col gap-5">
       <div>
-        <h1 className="text-[34px] text-ink md:text-[40px]">Bon retour</h1>
-        <p className="mt-2 text-muted">Connectez-vous à votre espace nutritionniste.</p>
+        <h1 className="text-[34px] text-ink md:text-[40px]">Espace nutritionniste</h1>
+        <p className="mt-2 text-muted">Réservé aux nutritionnistes qui ont reçu un accès de l'équipe NutriCare.</p>
       </div>
-      <Field label="Adresse e-mail" name="email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} className="!bg-canvas" />
-      <div className="relative">
-        <Field label="Mot de passe" name="password" type={show ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="!bg-canvas pr-14" />
-        <button
-          type="button"
-          onClick={() => setShow(!show)}
-          aria-label={show ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-          className="absolute bottom-2 right-2 flex size-10 items-center justify-center rounded-full text-muted hover:text-ink"
-        >
-          {show ? <EyeOff size={20} aria-hidden /> : <Eye size={20} aria-hidden />}
-        </button>
-      </div>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Checkbox checked onChange={() => {}}>
-          Rester connecté sur cet ordinateur
-        </Checkbox>
+      <Field label="Adresse e-mail" name="email" type="email" autoComplete="username" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} className="!bg-canvas" />
+      <PasswordField label="Mot de passe" name="password" autoComplete="current-password" value={password} onChange={setPassword} show={show} onToggle={() => setShow(!show)} />
+      <div className="flex justify-end">
         <Link onClick={() => dispatch({ type: 'nutritionistAuth', screen: 'forgot' })}>Mot de passe oublié ?</Link>
       </div>
-      {error && (
-        <p role="alert" className="rounded-2xl bg-peach p-4 text-[16px] text-clay">
-          {error}
-        </p>
-      )}
+      {error && <ErrorBox>{error}</ErrorBox>}
       <PrimaryButton type="submit" icon={ArrowRight} label={busy ? 'Connexion…' : 'Se connecter'} disabled={busy} />
       <p className="text-center text-[15px] text-muted">
-        Pas encore de compte ? <Link onClick={() => dispatch({ type: 'nutritionistAuth', screen: 'signup' })}>Créer un compte nutritionniste</Link>
+        Vous avez reçu un code d'accès ? <Link onClick={() => dispatch({ type: 'nutritionistAuth', screen: 'signup' })}>Créer votre compte</Link>
       </p>
     </form>
   )
 }
 
-/** N1b · Mot de passe oublié : lien envoyé par e-mail. */
-function Forgot() {
-  const { dispatch } = useAppState()
-  const [email, setEmail] = useState('dr.tokpo@cabinet.bj')
-  const [sent, setSent] = useState(false)
-  const back = () => dispatch({ type: 'nutritionistAuth', screen: 'login' })
+function PasswordField({
+  label,
+  name,
+  autoComplete,
+  value,
+  onChange,
+  show,
+  onToggle,
+  hint,
+}: {
+  label: string
+  name: string
+  autoComplete: string
+  value: string
+  onChange: (v: string) => void
+  show: boolean
+  onToggle: () => void
+  hint?: string
+}) {
   return (
-    <div className="flex flex-col gap-5">
-      <button type="button" onClick={back} className="flex h-10 items-center gap-2 self-start font-bold text-pine">
-        <ArrowLeft size={20} aria-hidden /> Connexion
+    <div className="relative">
+      <Field label={label} name={name} type={show ? 'text' : 'password'} autoComplete={autoComplete} value={value} onChange={(e) => onChange(e.target.value)} hint={hint} className="!bg-canvas pr-14" />
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-label={show ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+        className={`absolute right-2 flex size-10 items-center justify-center rounded-full text-muted hover:text-ink ${hint ? 'top-[38px]' : 'bottom-2'}`}
+      >
+        {show ? <EyeOff size={20} aria-hidden /> : <Eye size={20} aria-hidden />}
       </button>
-      <div>
-        <h1 className="text-[34px] text-ink md:text-[40px]">Mot de passe oublié</h1>
-        <p className="mt-2 text-muted">Nous vous envoyons un lien par e-mail pour choisir un nouveau mot de passe.</p>
-      </div>
-      {sent ? (
-        <p role="status" className="flex gap-3 rounded-2xl bg-lemon-soft p-4 text-ink">
-          <Check size={24} aria-hidden className="shrink-0 text-pine" />
-          <span>Lien envoyé à {email}. Il est valable 1 heure.</span>
-        </p>
-      ) : (
-        <form
-          className="flex flex-col gap-5"
-          onSubmit={(e) => {
-            e.preventDefault()
-            setSent(true)
-          }}
-        >
-          <Field label="Adresse e-mail" name="forgot-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="!bg-canvas" />
-          <PrimaryButton type="submit" icon={Send} label="Envoyer le lien" />
-        </form>
-      )}
-      {sent && <PrimaryButton icon={ArrowLeft} label="Retour à la connexion" onClick={back} />}
     </div>
   )
 }
 
-/** N2 · Création du compte, avec l'engagement sur les plans publiés. */
+function ErrorBox({ children }: { children: ReactNode }) {
+  return (
+    <p role="alert" className="rounded-2xl bg-peach p-4 text-[16px] text-clay">
+      {children}
+    </p>
+  )
+}
+
+function BackToLogin() {
+  const { dispatch } = useAppState()
+  return (
+    <button type="button" onClick={() => dispatch({ type: 'nutritionistAuth', screen: 'login' })} className="flex h-10 items-center gap-2 self-start font-bold text-pine">
+      <ArrowLeft size={20} aria-hidden /> Connexion
+    </button>
+  )
+}
+
+/**
+ * N1b · Mot de passe oublié. Pas d'envoi d'e-mail automatique : l'équipe NutriCare vérifie
+ * la demande et donne un code de réinitialisation, valable 7 jours et lié à l'adresse du compte.
+ */
+function Forgot() {
+  const { dispatch } = useAppState()
+  const [code, setCode] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [show, setShow] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const mail = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('NutriCare : mot de passe oublié')}`
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (busy) return
+    if (password.length < MIN_PASSWORD) return setError(`Le mot de passe doit contenir au moins ${MIN_PASSWORD} caractères.`)
+    setBusy(true)
+    setError(null)
+    try {
+      if (APP_MODE !== 'demo') await auth.resetPassword({ code, email, password })
+      dispatch({ type: 'nutritionistAuth', screen: 'in' })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erreur inattendue. Réessayez.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+      <BackToLogin />
+      <div>
+        <h1 className="text-[34px] text-ink md:text-[40px]">Mot de passe oublié</h1>
+        <p className="mt-2 text-muted">
+          Écrivez à <a href={mail} className="font-bold text-pine underline">{CONTACT_EMAIL}</a> depuis l'adresse de votre compte. Après vérification, l'équipe NutriCare vous donne un code de réinitialisation, valable 7 jours.
+        </p>
+      </div>
+      <Field label="Code de réinitialisation" name="reset-code" autoComplete="one-time-code" autoCapitalize="characters" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="XXXX-XXXX" className="!bg-canvas font-bold tracking-[0.15em]" />
+      <Field label="Adresse e-mail du compte" name="reset-email" type="email" autoComplete="username" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} className="!bg-canvas" />
+      <PasswordField label="Nouveau mot de passe" name="reset-password" autoComplete="new-password" value={password} onChange={setPassword} show={show} onToggle={() => setShow(!show)} hint={`${MIN_PASSWORD} caractères au moins.`} />
+      {error && <ErrorBox>{error}</ErrorBox>}
+      <PrimaryButton type="submit" icon={Check} label={busy ? 'Vérification…' : 'Changer le mot de passe'} disabled={busy || !code || !email} />
+    </form>
+  )
+}
+
+/** N2 · Création du compte : seulement avec un code d'accès donné par l'équipe NutriCare. */
 function Signup() {
   const { dispatch } = useAppState()
+  const [form, setForm] = useState({ code: '', name: '', role: 'Nutritionniste', email: '', officePhone: '+229 01 ', cabinet: '', address: '', password: '' })
   const [agreed, setAgreed] = useState(false)
+  const [show, setShow] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value })
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (busy) return
+    const phone = normPhone(form.officePhone)
+    if (!form.code.trim()) return setError("Indiquez le code d'accès reçu de l'équipe NutriCare.")
+    if (form.name.trim().length < 2) return setError('Indiquez votre nom.')
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim())) return setError('Adresse e-mail invalide.')
+    if (!phone) return setError(`Numéro WhatsApp invalide. ${PHONE_HINT}`)
+    if (form.password.length < MIN_PASSWORD) return setError(`Le mot de passe doit contenir au moins ${MIN_PASSWORD} caractères.`)
+    if (!agreed) return setError("Acceptez les conditions d'utilisation pour continuer.")
+    setBusy(true)
+    setError(null)
+    try {
+      if (APP_MODE !== 'demo') await auth.signup({ ...form, officePhone: phone })
+      dispatch({ type: 'nutritionistAuth', screen: 'in' })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erreur inattendue. Réessayez.')
+    } finally {
+      setBusy(false)
+    }
+  }
   return (
-    <form
-      className="flex flex-col gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
-        // Un seul cabinet pour l'instant : la création de compte reste une maquette, hors de la démo elle ne connecte pas.
-        if (agreed) dispatch({ type: 'nutritionistAuth', screen: APP_MODE === 'demo' ? 'in' : 'login' })
-      }}
-    >
-      <button type="button" onClick={() => dispatch({ type: 'nutritionistAuth', screen: 'login' })} className="flex h-10 items-center gap-2 self-start font-bold text-pine">
-        <ArrowLeft size={20} aria-hidden /> Connexion
-      </button>
+    <form onSubmit={submit} noValidate className="flex flex-col gap-5">
+      <BackToLogin />
       <div>
-        <h1 className="text-[34px] text-ink md:text-[40px]">Créer mon compte</h1>
-        <p className="mt-2 text-muted">Pour suivre vos patients entre deux consultations.</p>
+        <h1 className="text-[34px] text-ink md:text-[40px]">Créer votre compte</h1>
+        <p className="mt-2 text-muted">
+          Avec le code d'accès que l'équipe NutriCare vous a donné. Pas de code ? Écrivez à{' '}
+          <a href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('NutriCare : demande d\'accès nutritionniste')}`} className="font-bold text-pine underline">{CONTACT_EMAIL}</a>.
+        </p>
       </div>
-      <Field label="Nom et prénom" name="signup-name" required defaultValue={APP_MODE === 'demo' ? 'Dr Tokpo' : ''} className="!bg-canvas" />
-      <Field label="Adresse e-mail" name="signup-email" type="email" required defaultValue={APP_MODE === 'demo' ? 'dr.tokpo@cabinet.bj' : ''} className="!bg-canvas" />
-      <Field label="Numéro WhatsApp du cabinet" name="signup-phone" type="tel" defaultValue={APP_MODE === 'demo' ? '+229 01 21 30 45' : '+229 '} className="!bg-canvas" />
-      <Field label="Mot de passe" name="signup-password" type="password" required minLength={8} defaultValue={APP_MODE === 'demo' ? 'demo-tokpo' : ''} className="!bg-canvas" />
+      <Field label="Code d'accès" name="access-code" autoComplete="one-time-code" autoCapitalize="characters" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} placeholder="XXXX-XXXX" className="!bg-canvas font-bold tracking-[0.15em]" />
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <Field label="Nom affiché aux patients" name="signup-name" autoComplete="name" value={form.name} onChange={set('name')} placeholder="Ex. Dr Awa Houngbo" className="!bg-canvas" />
+        <Field label="Titre" name="signup-role" autoComplete="organization-title" value={form.role} onChange={set('role')} className="!bg-canvas" />
+      </div>
+      <Field label="Adresse e-mail (pour vous connecter)" name="signup-email" type="email" autoComplete="email" inputMode="email" value={form.email} onChange={set('email')} className="!bg-canvas" />
+      <Field label="Numéro WhatsApp du cabinet" name="signup-phone" type="tel" autoComplete="tel" inputMode="tel" value={form.officePhone} onChange={set('officePhone')} hint={PHONE_HINT} className="!bg-canvas" />
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+        <Field label="Cabinet" name="signup-cabinet" autoComplete="organization" value={form.cabinet} onChange={set('cabinet')} placeholder="Ex. Cabinet Santé Plus" className="!bg-canvas" />
+        <Field label="Ville ou quartier" name="signup-address" autoComplete="address-level2" value={form.address} onChange={set('address')} placeholder="Ex. Cotonou, Fidjrossè" className="!bg-canvas" />
+      </div>
+      <PasswordField label="Mot de passe" name="signup-password" autoComplete="new-password" value={form.password} onChange={(v) => setForm({ ...form, password: v })} show={show} onToggle={() => setShow(!show)} hint={`${MIN_PASSWORD} caractères au moins.`} />
       <div className="rounded-2xl bg-canvas p-4">
         <Checkbox checked={agreed} onChange={setAgreed}>
-          Je reste responsable des plans que je publie. NutriCare n'invente aucun repas et ne donne aucun conseil médical : chaque option vient de moi.
+          J'accepte les <a href={legalHref('conditions')} target="_blank" rel="noopener" className="font-bold text-pine underline">conditions d'utilisation</a> et la{' '}
+          <a href={legalHref('confidentialite')} target="_blank" rel="noopener" className="font-bold text-pine underline">politique de confidentialité</a>. Je reste responsable des plans que je publie : NutriCare n'invente aucun repas et ne donne aucun conseil médical.
         </Checkbox>
       </div>
-      <PrimaryButton type="submit" icon={ArrowRight} label="Créer mon compte" disabled={!agreed} />
+      {error && <ErrorBox>{error}</ErrorBox>}
+      <PrimaryButton type="submit" icon={ArrowRight} label={busy ? 'Création…' : 'Créer mon compte'} disabled={busy} />
     </form>
   )
 }

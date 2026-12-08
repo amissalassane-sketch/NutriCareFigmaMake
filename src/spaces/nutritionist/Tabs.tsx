@@ -1,11 +1,9 @@
 import { useState } from 'react'
-import { Bell, Check, ChevronLeft, ChevronRight, LogOut, Lock, Plus, User } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import Dialog from '../../components/ui/Dialog'
 import PrimaryButton from '../../components/ui/PrimaryButton'
 import SecondaryButton from '../../components/ui/SecondaryButton'
-import Switch from '../../components/ui/Switch'
 import { ChoiceChip } from '../patient/meals/MealFlow'
-import { auth } from '../../services/session'
 import { useAppState } from '../../state/AppStateProvider'
 import { APP_MODE } from '../../appMode'
 import { demoNow, shortDate, weekStart } from '../../state/demoData'
@@ -189,7 +187,7 @@ function AppointmentDialog({ onClose }: { onClose: () => void }) {
           </select>
         </label>
         <Field label="Date et heure" name="appointment-datetime" type="datetime-local" value={datetime} onChange={(event) => setDatetime(event.target.value)} />
-        <Field label="Lieu" name="appointment-place" value="Cabinet Dr Tokpo" disabled />
+        <Field label="Lieu" name="appointment-place" value={[state.nutritionist.cabinet, state.nutritionist.address].filter(Boolean).join(', ') || 'Votre cabinet (à compléter dans Profil)'} disabled />
       </div>
     </Dialog>
   )
@@ -239,67 +237,3 @@ function BeforeAppointment({ patientId, onOpen }: { patientId: string; onOpen: (
   )
 }
 
-/** 17 · Profil et réglages. */
-export function NutritionistProfile() {
-  const { state, dispatch } = useAppState()
-  const prefs = state.nutritionistPrefs
-  const toggles: [keyof typeof prefs, string][] = [
-    ['newMeals', 'Nouveaux repas confirmés'],
-    ['linkRequests', 'Demandes de lien'],
-    ['weeklyChecks', 'Points de la semaine'],
-  ]
-  return (
-    <>
-      <PageTitle title="Profil" subtitle="Compte et réglages" />
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <Panel aria-labelledby="account">
-          <h2 id="account" className="flex items-center gap-3 text-[20px] text-ink">
-            <User size={22} aria-hidden /> Compte
-          </h2>
-          <dl className="mt-4 flex flex-col gap-2 rounded-2xl bg-white p-4 text-[15px]">
-            {[
-              ['Nom', state.nutritionist.name],
-              ['Rôle', state.nutritionist.role],
-              ['E-mail', 'dr.tokpo@cabinet.bj'],
-              ['Cabinet', '+229 01 21 30 45'],
-            ].map(([k, v]) => (
-              <div key={k} className="flex justify-between gap-3">
-                <dt className="text-muted">{k}</dt>
-                <dd className="font-bold text-ink">{v}</dd>
-              </div>
-            ))}
-          </dl>
-        </Panel>
-        <Panel aria-labelledby="notifs">
-          <h2 id="notifs" className="flex items-center gap-3 text-[20px] text-ink">
-            <Bell size={22} aria-hidden /> Notifications
-          </h2>
-          <ul className="mt-4 flex flex-col gap-2">
-            {toggles.map(([key, label]) => (
-              <li key={key} className="flex items-center justify-between gap-3 rounded-2xl bg-white p-4">
-                <span id={`pref-${key}`} className="text-ink">
-                  {label}
-                </span>
-                <Switch checked={prefs[key]} labelledBy={`pref-${key}`} onChange={(v) => dispatch({ type: 'setNutritionistPref', key, value: v })} />
-              </li>
-            ))}
-          </ul>
-        </Panel>
-        <Panel aria-labelledby="privacy" className="lg:col-span-2">
-          <h2 id="privacy" className="flex items-center gap-3 text-[20px] text-ink">
-            <Lock size={22} aria-hidden /> Confidentialité
-          </h2>
-          <p className="mt-3 text-ink">
-            Vous voyez seulement les repas que vos patients acceptent de partager. Un patient peut couper le partage à tout moment : sa fiche l'indique. Vos notes restent privées.
-          </p>
-        </Panel>
-      </div>
-      <div className="md:max-w-[320px]">
-        <SecondaryButton icon={LogOut} label="Se déconnecter" className="bg-canvas text-ink" onClick={() => {
-            void auth.logout()
-            dispatch({ type: 'nutritionistAuth', screen: 'login' })
-          }} />
-      </div>
-    </>
-  )
-}

@@ -77,9 +77,54 @@ export type CodeIdentity = {
   hasPin: boolean
 }
 
+export type ProSignup = {
+  code: string
+  email: string
+  password: string
+  name: string
+  role: string
+  officePhone: string
+  cabinet: string
+  address: string
+}
+
+export type AccessCode = {
+  code: string
+  kind: 'signup' | 'reset'
+  email?: string
+  createdAt: string
+  expiresAt: number
+  usedAt?: string
+  usedBy?: string
+  status: 'open' | 'used' | 'expired'
+}
+
+export type ProAccountRow = { email: string; name: string; role: string; disabled: boolean; createdAt: string; patients: number }
+
+/** Déconnexion : on oublie la session ET les données de cet appareil, puis retour à la page de présentation. */
+async function logout() {
+  await api('/auth/logout', { body: {} }).catch(() => {})
+  setToken(null)
+  try {
+    for (const key of Object.keys(window.localStorage)) {
+      if (key.startsWith(`nutricare-${APP_MODE}-`) || key.startsWith(`nutricare-sync-base-${APP_MODE}-`) || key === 'nutricare-app-mode') {
+        window.localStorage.removeItem(key)
+      }
+    }
+  } catch {
+    // Stockage indisponible : rien à effacer.
+  }
+  window.location.assign(import.meta.env.BASE_URL)
+}
+
 export const auth = {
   pro: async (email: string, password: string) =>
     setToken((await api<{ token: string }>('/auth/pro', { body: { email, password } })).token),
+  signup: async (input: ProSignup) => setToken((await api<{ token: string }>('/auth/signup', { body: input })).token),
+  resetPassword: async (input: { code: string; email: string; password: string }) =>
+    setToken((await api<{ token: string }>('/auth/reset', { body: input })).token),
+  changeProPassword: (current: string, next: string) => api('/auth/password', { body: { current, next } }),
+  me: () => api<{ role: 'admin' | 'pro' | 'patient'; email?: string }>('/auth/me'),
   checkCode: (code: string) => api<CodeIdentity>('/auth/code', { body: { code } }),
   claim: async (code: string, pin: string) =>
     setToken((await api<{ token: string }>('/auth/claim', { body: { code, pin } })).token),
@@ -87,8 +132,37 @@ export const auth = {
     setToken((await api<{ token: string }>('/auth/patient', { body: { patientId, pin } })).token),
   changePin: (pin: string, currentPin: string) => api('/auth/pin', { body: { pin, currentPin } }),
   resetPin: (patientId: string) => api('/auth/reset-pin', { body: { patientId } }),
-  logout: async () => {
-    await api('/auth/logout', { body: {} }).catch(() => {})
-    setToken(null)
-  },
+  logout,
 }
+
+/** Espace administrateur : codes d'accès et comptes des nutritionnistes. */
+export const admin = {
+  list: () => api<{ codes: AccessCode[]; accounts: ProAccountRow[] }>('/admin/access'),
+  createCode: (kind: 'signup' | 'reset', email = '') =>
+    api<AccessCode>('/admin/codes', { body: { kind, email } }),
+  revokeCode: (code: string) => api('/admin/codes/revoke', { body: { code } }),
+  setDisabled: (email: string, disabled: boolean) => api('/admin/accounts/disabled', { body: { email, disabled } }),
+}
+
+/** Écrit tout de suite sur le serveur et dit ce qui a été refusé (sans attendre la synchronisation). */
+export async function writeNow(ops: { c: string; k: string; v?: unknown }[]) {
+  const res = await api<{ rejected: { c: string; k: string; error: string }[] }>('/store', { body: { ops } })
+  if (res.rejected?.length) throw new ApiError(400, res.rejected[0].error)
+}
+
+/** Numéro international ; au Bénin, 10 chiffres commençant par 01 (depuis novembre 2024). Null si invalide. */
+export function normPhone(phone: string): string | null {
+  const digits = phone.replace(/[^\d+]/g, '')
+  if (!/^\+\d{8,15}$/.test(digits)) return null
+  if (digits.startsWith('+229') && !/^\+22901\d{8}$/.test(digits)) return null
+  return digits
+}
+
+/** Affichage lisible : +229 01 97 12 34 56. */
+export function formatPhone(phone: string) {
+  const d = phone.replace(/[^\d+]/g, '')
+  const m = d.match(/^\+229(01)(\d{2})(\d{2})(\d{2})(\d{2})$/)
+  return m ? `+229 ${m.slice(1).join(' ')}` : phone
+}
+
+export const PHONE_HINT = 'Format : +229 01 XX XX XX XX, ou un numéro étranger avec son indicatif (+33…).'

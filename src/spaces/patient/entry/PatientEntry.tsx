@@ -386,6 +386,7 @@ function RequestLinkScreen() {
             label="Appeler le cabinet"
             className="mt-2 text-ink"
             onClick={() => (window.location.href = `tel:${state.nutritionist.officePhone}`)}
+          disabled={!state.nutritionist.officePhone}
           />
         </>
       }

@@ -11,7 +11,7 @@ export type Kv = {
 };
 
 export type Session =
-  | { role: "pro"; nutritionistId: string; exp: number }
+  | { role: "pro"; nutritionistId: string; email?: string; exp: number }
   | { role: "patient"; patientId: string; exp: number };
 
 type Op = { c: string; k: string; v?: unknown };
@@ -28,6 +28,8 @@ const ALL = new Set<string>(COLLECTIONS);
 const BY_PATIENT_FIELD = new Set(["confirmedMeals", "weeklyChecks", "difficulties", "notes", "linkRequests"]);
 /** Collections dont la clé est l'id du patient. */
 const BY_PATIENT_KEY = new Set(["patients", "plans", "settings", "cooks", "weeklyPoints", "filters"]);
+/** Collections propres à chaque nutritionniste : l'app les voit sous la clé « main ». */
+const BY_NUTRITIONIST = new Set(["nutritionist", "nutritionistPrefs"]);
 /** Ce qu'un patient a le droit d'écrire, et seulement pour lui-même. */
 const PATIENT_WRITES = new Set(["confirmedMeals", "weeklyChecks", "difficulties", "linkRequests", "settings", "cooks", "filters"]);
 
@@ -38,12 +40,16 @@ const DATA = "nc2:";
 const SESSION = "ncsess:";
 const PIN = "ncauth:pin:";
 const PRO = "ncauth:pro:";
+const ACCESS = "ncauth:access:";
 const RATE = "ncrate:";
+const MAIN = "main";
 const SESSION_DAYS = 30;
 export const MAX_PIN_ATTEMPTS = 3;
+export const ACCESS_CODE_DAYS = 7;
+export const MIN_PASSWORD = 10;
 
 /**
- * Limites contre les essais au hasard (codes d'invitation, mot de passe).
+ * Limites contre les essais au hasard (codes d'invitation, codes d'accès, mot de passe).
  * Seuls les échecs comptent, sur une fenêtre de 15 minutes.
  */
 export const RATE_WINDOW_MS = 15 * 60_000;
@@ -51,8 +57,11 @@ export const MAX_CODE_FAILS_PER_IP = 10;
 export const MAX_PRO_FAILS_PER_IP = 10;
 export const MAX_PRO_FAILS_PER_EMAIL = 5;
 
-/** Compte du cabinet, lu dans les secrets du serveur (jamais écrit dans le code public). */
+/** Compte administrateur, lu dans les secrets du serveur (jamais écrit dans le code public). */
 export type ProAccount = { email: string; password: string; nutritionistId: string };
+
+/** Fiche publique d'un nutritionniste : ce que ses patients voient. */
+const PROFILE_FIELDS = ["name", "role", "officePhone", "cabinet", "address"] as const;
 
 /* ---------- Outils ---------- */
 
@@ -61,6 +70,13 @@ const hex = (bytes: ArrayBuffer | Uint8Array) =>
 
 export function randomToken() {
   return hex(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+/** Code d'accès lisible à voix haute : sans 0/O, 1/I/L. */
+const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+export function randomAccessCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return [...bytes].map((b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join("");
 }
 
 export async function hashSecret(secret: string, salt: string) {
@@ -84,6 +100,23 @@ function sameText(a: string, b: string) {
 const validPin = (pin: unknown): pin is string => typeof pin === "string" && /^\d{4}$/.test(pin);
 const normCode = (code: unknown) => (typeof code === "string" ? code.toUpperCase().replace(/[^A-Z0-9]/g, "") : "");
 const maskPhone = (phone: string) => phone.replace(/\d(?=(?:\D*\d){2})/g, "•");
+const normEmail = (email: unknown) => (typeof email === "string" ? email.trim().toLowerCase() : "");
+export const validEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) && email.length <= 120;
+
+/**
+ * Numéro au format international. Au Bénin, depuis le 30 novembre 2024, tous les numéros
+ * ont 10 chiffres et commencent par 01 : +229 01 XX XX XX XX.
+ */
+export function normPhone(phone: unknown): string | null {
+  if (typeof phone !== "string") return null;
+  const digits = phone.replace(/[^\d+]/g, "");
+  if (!/^\+\d{8,15}$/.test(digits)) return null;
+  if (digits.startsWith("+229") && !/^\+22901\d{8}$/.test(digits)) return null;
+  return digits;
+}
+
+const cleanText = (value: unknown, max: number) =>
+  typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "";
 
 export class HttpError extends Error {
   constructor(public status: number, message: string, public extra: Record<string, unknown> = {}) {
@@ -93,7 +126,11 @@ export class HttpError extends Error {
 
 /* ---------- Le service ---------- */
 
-export function createService(kv: Kv, now: () => number = Date.now, proAccount?: ProAccount) {
+export function createService(kv: Kv, now: () => number = Date.now, adminAccount?: ProAccount) {
+  const adminEmail = adminAccount ? normEmail(adminAccount.email) : "";
+  const adminId = adminAccount?.nutritionistId ?? "";
+  const isAdmin = (s: Session) => s.role === "pro" && !!adminId && s.nutritionistId === adminId;
+
   async function readAll(): Promise<Store> {
     const rows = (await kv.getByPrefix(DATA)) as Row[];
     const store: Store = {};
@@ -102,7 +139,10 @@ export function createService(kv: Kv, now: () => number = Date.now, proAccount?:
     return store;
   }
 
-  async function newSession(data: { role: "pro"; nutritionistId: string } | { role: "patient"; patientId: string }) {
+  /** Nutritionniste d'un patient. Les fiches d'avant les comptes multiples sont à l'administrateur. */
+  const ownerOf = (patient: any) => patient?.nutritionistId || adminId;
+
+  async function newSession(data: { role: "pro"; nutritionistId: string; email: string } | { role: "patient"; patientId: string }) {
     const token = randomToken();
     const session = { ...data, exp: now() + SESSION_DAYS * 86_400_000 } as Session;
     await kv.set(SESSION + token, session);
@@ -117,6 +157,37 @@ export function createService(kv: Kv, now: () => number = Date.now, proAccount?:
       throw new HttpError(401, "Session expirée");
     }
     return s;
+  }
+
+  async function proSession(token: string | null | undefined) {
+    const s = await session(token);
+    if (s.role !== "pro") throw new HttpError(403, "Réservé aux nutritionnistes");
+    return s;
+  }
+
+  async function adminSession(token: string | null | undefined) {
+    const s = await proSession(token);
+    if (!isAdmin(s)) throw new HttpError(403, "Réservé à l'administrateur NutriCare");
+    return s;
+  }
+
+  /** Ferme toutes les sessions d'un nutritionniste (compte désactivé, mot de passe changé). */
+  async function closeSessions(nutritionistId: string, except?: string) {
+    // Les jetons de chaque nutritionniste sont listés à part (ncsess:by:<id>).
+    const list = ((await kv.get(`${SESSION}by:${nutritionistId}`)) as string[] | null) ?? [];
+    const keep = list.filter((t) => t === except);
+    const drop = list.filter((t) => t !== except);
+    if (drop.length) await kv.mdel(drop.map((t) => SESSION + t));
+    await kv.set(`${SESSION}by:${nutritionistId}`, keep);
+  }
+
+  async function proSessionFor(account: any, email: string) {
+    const token = await newSession({ role: "pro", nutritionistId: account.nutritionistId, email });
+    const key = `${SESSION}by:${account.nutritionistId}`;
+    const list = ((await kv.get(key)) as string[] | null) ?? [];
+    // On garde les 20 dernières sessions connues (plusieurs appareils).
+    await kv.set(key, [...list, token].slice(-20));
+    return token;
   }
 
   /* Compteurs d'échecs : ncrate:<type>:<clé> = { count, start } */
@@ -160,48 +231,271 @@ export function createService(kv: Kv, now: () => number = Date.now, proAccount?:
     await kv.set(`${DATA}patients:${patientId}`, row);
   }
 
-  /** Ce qu'une session a le droit de voir. Le PIN n'est jamais dans ces données. */
-  function scope(store: Store, s: Session): Store {
-    if (s.role === "pro") return store;
-    const own = s.patientId;
+  /** Fiche publique d'un nutritionniste (ce que voient ses patients). */
+  async function publicProfile(nutritionistId: string) {
+    const row = (await kv.get(`${DATA}nutritionist:${nutritionistId}`)) as Row | null;
+    const v = row?.v ?? {};
+    return Object.fromEntries(PROFILE_FIELDS.map((f) => [f, v[f] ?? ""]));
+  }
+
+  /** Le compte administrateur est créé à sa première connexion, à partir des secrets. */
+  async function ensureAdmin() {
+    if (!adminAccount) return;
+    const account = await kv.get(PRO + adminEmail);
+    const current = account && sameText(await hashSecret(adminAccount.password, account.salt), account.hash);
+    if (current && (account.role !== "admin" || account.email !== adminEmail)) {
+      await kv.set(PRO + adminEmail, { ...account, role: "admin", email: adminEmail, disabled: false });
+    }
+    if (!current) {
+      const salt = randomToken();
+      await kv.set(PRO + adminEmail, {
+        ...(account ?? { createdAt: new Date(now()).toISOString() }),
+        nutritionistId: adminId,
+        email: adminEmail,
+        role: "admin",
+        disabled: false,
+        salt,
+        hash: await hashSecret(adminAccount.password, salt),
+      });
+    }
+  }
+
+  /** Ce qu'une session a le droit de voir. Le PIN et les comptes ne sont jamais dans ces données. */
+  async function scope(store: Store, s: Session): Promise<Store> {
     const out: Store = {};
+    if (s.role === "pro") {
+      const own = new Set(
+        Object.entries(store.patients ?? {}).filter(([, p]) => ownerOf(p) === s.nutritionistId).map(([k]) => k),
+      );
+      for (const name of COLLECTIONS) {
+        const map = store[name] ?? {};
+        if (BY_PATIENT_KEY.has(name)) out[name] = Object.fromEntries(Object.entries(map).filter(([k]) => own.has(k)));
+        else if (BY_PATIENT_FIELD.has(name)) {
+          // Repas enregistrés pendant que le patient avait coupé le partage : jamais envoyés au nutritionniste.
+          out[name] = Object.fromEntries(
+            Object.entries(map).filter(([, v]) => own.has(v?.patientId) && !(name === "confirmedMeals" && v?.shared === false)),
+          );
+        } else if (BY_NUTRITIONIST.has(name)) out[name] = s.nutritionistId in map ? { [MAIN]: map[s.nutritionistId] } : {};
+        else out[name] = {};
+      }
+      if (out.nutritionist[MAIN]) out.nutritionist[MAIN] = { ...out.nutritionist[MAIN], email: s.email ?? "" };
+      return out;
+    }
+    const own = s.patientId;
+    const patient = store.patients?.[own];
     for (const name of COLLECTIONS) {
       const map = store[name] ?? {};
       if (BY_PATIENT_KEY.has(name)) out[name] = own in map ? { [own]: map[own] } : {};
       else if (BY_PATIENT_FIELD.has(name)) {
         out[name] = Object.fromEntries(Object.entries(map).filter(([, v]) => v?.patientId === own));
-      } else if (name === "nutritionist") out[name] = map;
-      else out[name] = {};
+      } else out[name] = {};
     }
-    // Le patient voit son propre code d'invitation, pas besoin de plus.
+    // Le patient voit la fiche publique de SON nutritionniste, rien des autres.
+    if (patient) out.nutritionist = { [MAIN]: await publicProfile(ownerOf(patient)) };
+    // Les notes du nutritionniste restent privées.
+    out.notes = {};
     return out;
   }
 
+  /* ---------- Codes d'accès (créés par l'administrateur) ---------- */
+
+  async function readAccess(code: string) {
+    return (await kv.get(ACCESS + code)) as
+      | { code: string; kind: "signup" | "reset"; email?: string; createdAt: string; expiresAt: number; usedAt?: string; usedBy?: string }
+      | null;
+  }
+
+  async function useAccess(rawCode: unknown, kind: "signup" | "reset", ip?: string) {
+    await checkRate("access-ip", ip, MAX_CODE_FAILS_PER_IP);
+    const code = normCode(rawCode);
+    const rec = code ? await readAccess(code) : null;
+    if (!rec || rec.kind !== kind || rec.usedAt || rec.expiresAt < now()) {
+      await countFail("access-ip", ip);
+      throw new HttpError(404, "Ce code d'accès n'existe pas, a déjà servi ou a expiré");
+    }
+    return { code, rec };
+  }
+
+  function validPassword(password: unknown): asserts password is string {
+    if (typeof password !== "string" || password.length < MIN_PASSWORD || password.length > 200) {
+      throw new HttpError(400, `Le mot de passe doit contenir au moins ${MIN_PASSWORD} caractères`);
+    }
+  }
+
+  function cleanProfile(input: any) {
+    const name = cleanText(input?.name, 80);
+    const role = cleanText(input?.role, 60) || "Nutritionniste";
+    const cabinet = cleanText(input?.cabinet, 100);
+    const address = cleanText(input?.address, 160);
+    const officePhone = input?.officePhone ? normPhone(input.officePhone) : "";
+    if (name.length < 2) throw new HttpError(400, "Indiquez votre nom (2 caractères au moins)");
+    if (officePhone === null) {
+      throw new HttpError(400, "Numéro WhatsApp invalide. Format attendu : +229 01 XX XX XX XX, ou un numéro international avec son indicatif.");
+    }
+    return { name, role, officePhone: officePhone ?? "", cabinet, address };
+  }
+
   return {
+    /* ----- Nutritionnistes ----- */
+
     async loginPro(email: unknown, password: unknown, ip?: string) {
-      const mail = typeof email === "string" ? email.trim().toLowerCase() : "";
-      if (!mail || typeof password !== "string") throw new HttpError(400, "E-mail et mot de passe requis");
+      const mail = normEmail(email);
+      if (!mail || typeof password !== "string" || !password) throw new HttpError(400, "E-mail et mot de passe requis");
       await checkRate("pro-ip", ip, MAX_PRO_FAILS_PER_IP);
       await checkRate("pro-mail", mail, MAX_PRO_FAILS_PER_EMAIL);
-      let account = await kv.get(PRO + mail);
-      // Le compte du cabinet est créé à la première connexion, à partir des secrets du serveur.
-      // Si les secrets changent (nouveau mot de passe), le compte suit.
-      if (proAccount && mail === proAccount.email.trim().toLowerCase()) {
-        const current = account && sameText(await hashSecret(proAccount.password, account.salt), account.hash);
-        if (!current) {
-          const salt = randomToken();
-          account = { nutritionistId: proAccount.nutritionistId, salt, hash: await hashSecret(proAccount.password, salt) };
-          await kv.set(PRO + mail, account);
-        }
-      }
+      if (mail === adminEmail) await ensureAdmin();
+      const account = await kv.get(PRO + mail);
       if (!account || !sameText(await hashSecret(password, account.salt), account.hash)) {
         await countFail("pro-ip", ip);
         await countFail("pro-mail", mail);
         throw new HttpError(401, "E-mail ou mot de passe incorrect");
       }
+      if (account.disabled) throw new HttpError(403, "Ce compte est désactivé. Contactez l'équipe NutriCare.");
       await clearFails("pro-mail", mail);
-      return { token: await newSession({ role: "pro", nutritionistId: account.nutritionistId }) };
+      return { token: await proSessionFor(account, mail) };
     },
+
+    /** Inscription d'un nutritionniste : seulement avec un code d'accès donné par l'administrateur. */
+    async signupPro(input: any, ip?: string) {
+      const mail = normEmail(input?.email);
+      if (!validEmail(mail)) throw new HttpError(400, "Adresse e-mail invalide");
+      validPassword(input?.password);
+      const profile = cleanProfile(input);
+      const { code, rec } = await useAccess(input?.code, "signup", ip);
+      if (await kv.get(PRO + mail)) throw new HttpError(409, "Un compte existe déjà avec cette adresse e-mail");
+      const nutritionistId = `n${randomToken().slice(0, 12)}`;
+      const salt = randomToken();
+      const account = {
+        nutritionistId,
+        email: mail,
+        role: "pro",
+        disabled: false,
+        createdAt: new Date(now()).toISOString(),
+        salt,
+        hash: await hashSecret(input.password, salt),
+      };
+      await kv.set(PRO + mail, account);
+      await kv.mset(
+        [`${DATA}nutritionist:${nutritionistId}`, `${DATA}nutritionistPrefs:${nutritionistId}`],
+        [
+          { c: "nutritionist", k: nutritionistId, v: profile },
+          { c: "nutritionistPrefs", k: nutritionistId, v: { newMeals: true, linkRequests: true, weeklyChecks: true } },
+        ],
+      );
+      await kv.set(ACCESS + code, { ...rec, usedAt: new Date(now()).toISOString(), usedBy: mail });
+      return { token: await proSessionFor(account, mail) };
+    },
+
+    /** Mot de passe oublié : un code de réinitialisation donné par l'administrateur, lié à l'e-mail. */
+    async resetProPassword(input: any, ip?: string) {
+      const mail = normEmail(input?.email);
+      validPassword(input?.password);
+      const { code, rec } = await useAccess(input?.code, "reset", ip);
+      if (rec.email !== mail) {
+        await countFail("access-ip", ip);
+        throw new HttpError(404, "Ce code d'accès n'existe pas, a déjà servi ou a expiré");
+      }
+      const account = await kv.get(PRO + mail);
+      if (!account) throw new HttpError(404, "Aucun compte pour cette adresse e-mail");
+      if (mail === adminEmail) throw new HttpError(409, "Le mot de passe administrateur se change dans les secrets du serveur");
+      const salt = randomToken();
+      await kv.set(PRO + mail, { ...account, salt, hash: await hashSecret(input.password, salt) });
+      await kv.set(ACCESS + code, { ...rec, usedAt: new Date(now()).toISOString(), usedBy: mail });
+      await closeSessions(account.nutritionistId);
+      await clearFails("pro-mail", mail);
+      return { token: await proSessionFor(account, mail) };
+    },
+
+    async changeProPassword(token: string | null | undefined, current: unknown, next: unknown) {
+      const s = await proSession(token);
+      const mail = s.email ?? "";
+      if (isAdmin(s)) throw new HttpError(409, "Le mot de passe administrateur se change dans les secrets du serveur");
+      const account = mail ? await kv.get(PRO + mail) : null;
+      if (!account || typeof current !== "string" || !sameText(await hashSecret(current, account.salt), account.hash)) {
+        throw new HttpError(401, "Mot de passe actuel incorrect");
+      }
+      validPassword(next);
+      const salt = randomToken();
+      await kv.set(PRO + mail, { ...account, salt, hash: await hashSecret(next, salt) });
+      await closeSessions(account.nutritionistId, token ?? undefined);
+      return { success: true };
+    },
+
+    /** Qui est connecté : pour afficher l'espace administrateur. */
+    async me(token: string | null | undefined) {
+      const s = await session(token);
+      if (s.role === "patient") return { role: "patient" };
+      return { role: isAdmin(s) ? "admin" : "pro", email: s.email ?? "" };
+    },
+
+    /** Administrateur : crée un code d'accès à usage unique (inscription, ou mot de passe oublié). */
+    async createAccessCode(token: string | null | undefined, kind: unknown, email: unknown) {
+      await adminSession(token);
+      if (kind !== "signup" && kind !== "reset") throw new HttpError(400, "Type de code inconnu");
+      const mail = normEmail(email);
+      if (kind === "reset") {
+        if (!(await kv.get(PRO + mail))) throw new HttpError(404, "Aucun compte pour cette adresse e-mail");
+        if (mail === adminEmail) throw new HttpError(409, "Le mot de passe administrateur se change dans les secrets du serveur");
+      }
+      let code = randomAccessCode();
+      while (await kv.get(ACCESS + code)) code = randomAccessCode();
+      const rec = {
+        code,
+        kind,
+        ...(kind === "reset" ? { email: mail } : {}),
+        createdAt: new Date(now()).toISOString(),
+        expiresAt: now() + ACCESS_CODE_DAYS * 86_400_000,
+      };
+      await kv.set(ACCESS + code, rec);
+      return rec;
+    },
+
+    /** Administrateur : codes d'accès et comptes nutritionnistes. */
+    async listAccess(token: string | null | undefined) {
+      await adminSession(token);
+      const codes = ((await kv.getByPrefix(ACCESS)) as any[]).filter(Boolean);
+      const accounts = ((await kv.getByPrefix(PRO)) as any[]).filter(Boolean);
+      const store = await readAll();
+      const count = (nid: string) => Object.values(store.patients).filter((p) => ownerOf(p) === nid).length;
+      return {
+        codes: codes
+          .map((c) => ({ ...c, status: c.usedAt ? "used" : c.expiresAt < now() ? "expired" : "open" }))
+          .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))),
+        accounts: accounts.map((a) => ({
+          email: a.email ?? "",
+          name: store.nutritionist[a.nutritionistId]?.name ?? "",
+          role: a.role ?? "pro",
+          disabled: !!a.disabled,
+          createdAt: a.createdAt ?? "",
+          patients: count(a.nutritionistId),
+        })),
+      };
+    },
+
+    /** Administrateur : désactive ou réactive un compte (ses sessions sont fermées). */
+    async setProDisabled(token: string | null | undefined, email: unknown, disabled: unknown) {
+      await adminSession(token);
+      const mail = normEmail(email);
+      if (mail === adminEmail) throw new HttpError(409, "Le compte administrateur ne peut pas être désactivé");
+      const account = await kv.get(PRO + mail);
+      if (!account) throw new HttpError(404, "Aucun compte pour cette adresse e-mail");
+      await kv.set(PRO + mail, { ...account, disabled: !!disabled });
+      if (disabled) await closeSessions(account.nutritionistId);
+      return { success: true };
+    },
+
+    /** Administrateur : annule un code d'accès pas encore utilisé. */
+    async revokeAccessCode(token: string | null | undefined, code: unknown) {
+      await adminSession(token);
+      const c = normCode(code);
+      const rec = c ? await readAccess(c) : null;
+      if (!rec) throw new HttpError(404, "Code introuvable");
+      if (rec.usedAt) throw new HttpError(409, "Ce code a déjà servi");
+      await kv.del(ACCESS + c);
+      return { success: true };
+    },
+
+    /* ----- Patients ----- */
 
     /** Écran « C'est bien vous ? » : juste de quoi se reconnaître, téléphone masqué. */
     async checkCode(code: unknown, ip?: string) {
@@ -212,7 +506,7 @@ export function createService(kv: Kv, now: () => number = Date.now, proAccount?:
         throw new HttpError(404, "Ce code n'existe pas ou a expiré");
       }
       const pin = await kv.get(PIN + patient.id);
-      const doctor = ((await kv.get(`${DATA}nutritionist:main`)) as Row | null)?.v?.name ?? "votre nutritionniste";
+      const doctor = (await publicProfile(ownerOf(patient))).name || "votre nutritionniste";
       return {
         patientId: patient.id,
         name: patient.name,
@@ -280,11 +574,12 @@ export function createService(kv: Kv, now: () => number = Date.now, proAccount?:
       return { success: true };
     },
 
-    /** Le nutritionniste efface le PIN : le patient en choisit un nouveau avec son code d'invitation. */
+    /** Le nutritionniste efface le PIN d'un de SES patients : le patient en choisit un nouveau avec son code. */
     async resetPin(token: string | null | undefined, patientId: unknown) {
-      const s = await session(token);
-      if (s.role !== "pro") throw new HttpError(403, "Réservé au nutritionniste");
+      const s = await proSession(token);
       if (typeof patientId !== "string") throw new HttpError(400, "Patient requis");
+      const row = (await kv.get(`${DATA}patients:${patientId}`)) as Row | null;
+      if (!row || ownerOf(row.v) !== s.nutritionistId) throw new HttpError(404, "Patient introuvable");
       await kv.del(PIN + patientId);
       return { success: true };
     },
@@ -294,9 +589,11 @@ export function createService(kv: Kv, now: () => number = Date.now, proAccount?:
       return { success: true };
     },
 
+    /* ----- Données ----- */
+
     async read(token: string | null | undefined) {
       const s = await session(token);
-      return { store: scope(await readAll(), s) };
+      return { store: await scope(await readAll(), s) };
     },
 
     /** Applique les opérations autorisées et renvoie celles qui sont refusées. */
@@ -306,6 +603,14 @@ export function createService(kv: Kv, now: () => number = Date.now, proAccount?:
       const rejected: { c: string; k: string; error: string }[] = [];
       const accepted: Op[] = [];
       let codes: Map<string, string> | null = null;
+      // Patients du nutritionniste connecté, y compris ceux créés plus haut dans cette même liste.
+      let own: Set<string> | null = null;
+      const ownPatients = async () => {
+        if (own) return own;
+        const rows = (await kv.getByPrefix(`${DATA}patients:`)) as Row[];
+        own = new Set(rows.filter((r) => s.role === "pro" && ownerOf(r.v) === s.nutritionistId).map((r) => r.k));
+        return own;
+      };
       for (const op of ops as Op[]) {
         const refuse = (error: string) => rejected.push({ c: String(op?.c), k: String(op?.k), error });
         if (!op || !ALL.has(op.c) || typeof op.k !== "string" || !op.k || op.k.length > 120 || op.k.includes(":")) {
@@ -316,6 +621,7 @@ export function createService(kv: Kv, now: () => number = Date.now, proAccount?:
           refuse("Enregistrement trop lourd");
           continue;
         }
+        let key = op.k;
         if (s.role === "patient") {
           // Un patient n'écrit que ses propres repas, points, difficultés, demandes et réglages.
           if (!PATIENT_WRITES.has(op.c)) {
@@ -335,6 +641,44 @@ export function createService(kv: Kv, now: () => number = Date.now, proAccount?:
               continue;
             }
           }
+        } else {
+          // Un nutritionniste n'écrit que pour SES patients et sa propre fiche.
+          const mine = await ownPatients();
+          if (BY_NUTRITIONIST.has(op.c)) {
+            if (op.k !== MAIN || op.v === undefined) {
+              refuse("Non autorisé");
+              continue;
+            }
+            key = s.nutritionistId;
+            if (op.c === "nutritionist") {
+              try {
+                op.v = cleanProfile(op.v);
+              } catch (e) {
+                refuse(e instanceof HttpError ? e.message : "Fiche invalide");
+                continue;
+              }
+            }
+          } else if (op.c === "patients") {
+            const existing = (await kv.get(`${DATA}patients:${op.k}`)) as Row | null;
+            if (existing && ownerOf(existing.v) !== s.nutritionistId) {
+              refuse("Non autorisé");
+              continue;
+            }
+            if (op.v !== undefined) op.v = { ...(op.v as object), nutritionistId: s.nutritionistId };
+          } else if (BY_PATIENT_KEY.has(op.c)) {
+            if (!mine.has(op.k)) {
+              refuse("Non autorisé");
+              continue;
+            }
+          } else if (BY_PATIENT_FIELD.has(op.c)) {
+            const existing = (await kv.get(`${DATA}${op.c}:${op.k}`)) as Row | null;
+            const ownsNew = op.v === undefined || mine.has((op.v as { patientId?: string }).patientId ?? "");
+            const ownsOld = !existing || mine.has(existing.v?.patientId);
+            if (!ownsNew || !ownsOld) {
+              refuse("Non autorisé");
+              continue;
+            }
+          }
         }
         if (op.c === "confirmedMeals" && op.v !== undefined) {
           const meal = op.v as { status?: string; reason?: string | null };
@@ -348,9 +692,14 @@ export function createService(kv: Kv, now: () => number = Date.now, proAccount?:
           }
         }
         if (op.c === "patients" && op.v !== undefined) {
-          const code = (op.v as { inviteCode?: string }).inviteCode;
+          const patient = op.v as { inviteCode?: string; phone?: string };
+          const code = patient.inviteCode;
           if (typeof code !== "string" || code.length !== 6) {
             refuse("Le code d'invitation doit contenir 6 caractères");
+            continue;
+          }
+          if (patient.phone && normPhone(patient.phone) === null) {
+            refuse("Numéro WhatsApp invalide");
             continue;
           }
           if (!codes) {
@@ -362,8 +711,9 @@ export function createService(kv: Kv, now: () => number = Date.now, proAccount?:
             continue;
           }
           codes.set(op.k, code);
+          if (s.role === "pro") (await ownPatients()).add(op.k);
         }
-        accepted.push(op);
+        accepted.push({ ...op, k: key });
       }
       const upserts = accepted.filter((op) => op.v !== undefined);
       const deletes = accepted.filter((op) => op.v === undefined);
@@ -374,9 +724,17 @@ export function createService(kv: Kv, now: () => number = Date.now, proAccount?:
         );
       }
       if (deletes.length) await kv.mdel(deletes.map((op) => `${DATA}${op.c}:${op.k}`));
-      // Patient supprimé par le nutritionniste : son PIN part avec lui.
-      const removedPatients = deletes.filter((op) => op.c === "patients").map((op) => PIN + op.k);
-      if (removedPatients.length) await kv.mdel(removedPatients);
+      // Patient supprimé par le nutritionniste : tout ce qui le concerne part avec lui (PIN compris).
+      const removed = new Set(deletes.filter((op) => op.c === "patients").map((op) => op.k));
+      if (removed.size) {
+        const keys = [...removed].map((id) => PIN + id);
+        for (const name of BY_PATIENT_KEY) for (const id of removed) keys.push(`${DATA}${name}:${id}`);
+        for (const name of BY_PATIENT_FIELD) {
+          const rows = (await kv.getByPrefix(`${DATA}${name}:`)) as Row[];
+          for (const row of rows) if (removed.has(row.v?.patientId)) keys.push(`${DATA}${name}:${row.k}`);
+        }
+        await kv.mdel(keys);
+      }
       return { success: true, rejected };
     },
   };
