@@ -42,12 +42,12 @@ function PrimaryLink({ href, label, icon: Icon = ArrowRight, className = '' }: {
   return (
     <a
       href={href}
-      className={`flex h-14 min-w-0 items-center gap-3 rounded-full bg-forest pl-1.5 pr-6 text-[17px] font-bold text-white transition hover:bg-[#0f3326] active:scale-[0.99] ${className}`}
+      className={`slide-btn flex h-14 min-w-0 items-center gap-3 rounded-full bg-forest pl-1.5 pr-6 text-[17px] font-bold text-white transition hover:bg-[#0f3326] active:scale-[0.99] [--dot:44px] [--slide-extra:18px] [--slide-label:-38px] ${className}`}
     >
-      <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-lemon text-ink">
+      <span className="slide-dot flex size-11 shrink-0 items-center justify-center rounded-full bg-lemon text-ink">
         <Icon size={24} strokeWidth={2} aria-hidden />
       </span>
-      <span className="truncate">{label}</span>
+      <span className="slide-label truncate">{label}</span>
     </a>
   )
 }
@@ -165,11 +165,11 @@ function Header() {
           <a href={PRO} className="hidden h-11 items-center whitespace-nowrap rounded-full px-4 text-[15px] font-bold text-pine transition hover:bg-white sm:flex">
             Espace nutritionniste
           </a>
-          <a href={PATIENT} className="flex h-11 items-center gap-2 whitespace-nowrap rounded-full bg-forest pl-1.5 pr-4 text-[15px] font-bold text-white transition hover:bg-[#0f3326]">
-            <span className="flex size-8 items-center justify-center rounded-full bg-lemon text-ink">
+          <a href={PATIENT} className="slide-btn flex h-11 items-center gap-2 whitespace-nowrap rounded-full bg-forest pl-1.5 pr-4 text-[15px] font-bold text-white transition hover:bg-[#0f3326] [--dot:32px] [--slide-extra:10px] [--slide-label:-30px]">
+            <span className="slide-dot flex size-8 items-center justify-center rounded-full bg-lemon text-ink">
               <KeyRound size={18} strokeWidth={2} aria-hidden />
             </span>
-            J'ai un code
+            <span className="slide-label">J'ai un code</span>
           </a>
         </div>
       </div>

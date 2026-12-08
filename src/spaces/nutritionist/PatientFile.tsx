@@ -83,11 +83,11 @@ export default function PatientFile() {
             </PillButton>
           )}
           <span className="hidden md:block">
-            <button type="button" onClick={() => setNoteOpen(true)} className="flex h-12 items-center gap-3 rounded-full bg-forest pl-1.5 pr-5 font-bold text-white hover:bg-[#0f3326]">
-              <span className="flex size-9 items-center justify-center rounded-full bg-lemon text-ink">
+            <button type="button" onClick={() => setNoteOpen(true)} className="slide-btn flex h-12 items-center gap-3 rounded-full bg-forest pl-1.5 pr-5 font-bold text-white hover:bg-[#0f3326] [--dot:36px] [--slide-extra:14px] [--slide-label:-34px]">
+              <span className="slide-dot flex size-9 items-center justify-center rounded-full bg-lemon text-ink">
                 <Plus size={20} aria-hidden />
               </span>
-              Ajouter une note
+              <span className="slide-label">Ajouter une note</span>
             </button>
           </span>
         </div>
