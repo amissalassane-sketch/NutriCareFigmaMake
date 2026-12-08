@@ -17,6 +17,7 @@ import {
   type MealOption,
   type IngredientId,
 } from '../../state/demoData'
+import { APP_MODE } from '../../appMode'
 import { firstName, getPatient, getPlan, planStatus } from '../../state/followUp'
 import { BackLink, MobileAction, PageTitle, PillButton } from './ui'
 
@@ -54,8 +55,8 @@ export default function PlanEditor() {
   const prefilled = state.prefilledDinnerOption
 
   const openNew = () => {
-    // Soir : l'option 1 des données de démo est proposée préremplie si elle n'est pas encore dans le plan.
-    if (moment === 'diner' && !plan.dinnerOptions.some((o) => o.id === prefilled.id)) return setEditing(prefilled)
+    // Démo seulement : le soir, l'option 1 des données de démo est proposée préremplie.
+    if (APP_MODE === 'demo' && moment === 'diner' && !plan.dinnerOptions.some((o) => o.id === prefilled.id)) return setEditing(prefilled)
     setEditing(asMeal({ id: `opt-${Date.now().toString(36)}`, title: '', image: moment === 'diner' || moment === 'dejeuner' ? dinnerImage : '' }))
   }
   const publish = () => {

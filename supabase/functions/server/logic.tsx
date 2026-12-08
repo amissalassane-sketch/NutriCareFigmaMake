@@ -41,8 +41,8 @@ const PRO = "ncauth:pro:";
 const SESSION_DAYS = 30;
 export const MAX_PIN_ATTEMPTS = 3;
 
-/** Compte de démonstration du cabinet, créé à la première connexion. */
-const DEMO_PRO = { email: "dr.tokpo@cabinet.bj", password: "demo-tokpo", nutritionistId: "tokpo" };
+/** Compte du cabinet, lu dans les secrets du serveur (jamais écrit dans le code public). */
+export type ProAccount = { email: string; password: string; nutritionistId: string };
 
 /* ---------- Outils ---------- */
 
@@ -83,7 +83,7 @@ export class HttpError extends Error {
 
 /* ---------- Le service ---------- */
 
-export function createService(kv: Kv, now: () => number = Date.now) {
+export function createService(kv: Kv, now: () => number = Date.now, proAccount?: ProAccount) {
   async function readAll(): Promise<Store> {
     const rows = (await kv.getByPrefix(DATA)) as Row[];
     const store: Store = {};
@@ -144,10 +144,15 @@ export function createService(kv: Kv, now: () => number = Date.now) {
       const mail = typeof email === "string" ? email.trim().toLowerCase() : "";
       if (!mail || typeof password !== "string") throw new HttpError(400, "E-mail et mot de passe requis");
       let account = await kv.get(PRO + mail);
-      if (!account && mail === DEMO_PRO.email) {
-        const salt = randomToken();
-        account = { nutritionistId: DEMO_PRO.nutritionistId, salt, hash: await hashSecret(DEMO_PRO.password, salt) };
-        await kv.set(PRO + mail, account);
+      // Le compte du cabinet est créé à la première connexion, à partir des secrets du serveur.
+      // Si les secrets changent (nouveau mot de passe), le compte suit.
+      if (proAccount && mail === proAccount.email.trim().toLowerCase()) {
+        const current = account && sameText(await hashSecret(proAccount.password, account.salt), account.hash);
+        if (!current) {
+          const salt = randomToken();
+          account = { nutritionistId: proAccount.nutritionistId, salt, hash: await hashSecret(proAccount.password, salt) };
+          await kv.set(PRO + mail, account);
+        }
       }
       if (!account || !sameText(await hashSecret(password, account.salt), account.hash)) {
         throw new HttpError(401, "E-mail ou mot de passe incorrect");

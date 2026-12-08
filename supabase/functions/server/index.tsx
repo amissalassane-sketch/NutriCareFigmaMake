@@ -27,7 +27,13 @@ app.get("/make-server-6873370d/health", (c) => {
 
 // Données par enregistrement (nc2:<collection>:<clé>) et accès contrôlés.
 // Les règles sont dans logic.tsx ; ici, seulement les routes.
-const service = createService(kv);
+const email = Deno.env.get("NUTRICARE_PRO_EMAIL");
+const password = Deno.env.get("NUTRICARE_PRO_PASSWORD");
+const service = createService(
+  kv,
+  Date.now,
+  email && password ? { email, password, nutritionistId: "tokpo" } : undefined,
+);
 const SESSION_HEADER = "x-nutricare-session";
 
 async function handle(c: any, run: () => Promise<unknown>) {

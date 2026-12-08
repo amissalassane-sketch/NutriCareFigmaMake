@@ -3,6 +3,7 @@ import { Check, Copy, Send } from 'lucide-react'
 import Badge from '../../components/ui/Badge'
 import PrimaryButton from '../../components/ui/PrimaryButton'
 import { useAppState } from '../../state/AppStateProvider'
+import { APP_MODE } from '../../appMode'
 import { firstName, inviteLink, newUniqueInviteCode, waLink } from '../../state/followUp'
 import { CodeBoxes } from './Patients'
 import { BackLink, Field, Note, PageTitle, PillButton } from './ui'
@@ -16,7 +17,8 @@ export default function Invite() {
   const [lastInitial, setLastInitial] = useState('')
   const [phone, setPhone] = useState('+229 ')
   const [goal, setGoal] = useState(goals[0])
-  const [date, setDate] = useState('2026-11-12')
+  // Rendez-vous proposé dans une semaine (date figée dans la démo).
+  const [date, setDate] = useState(() => (APP_MODE === 'demo' ? '2026-11-12' : new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10)))
   const [code] = useState(() => newUniqueInviteCode(state.patients.map((patient) => patient.inviteCode)))
   const [addedId, setAddedId] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -76,7 +78,7 @@ export default function Invite() {
             <h2 id="invite-ready" className="text-[20px] text-ink">
               Invitation prête
             </h2>
-            <Badge variant="demo" label="Démo" />
+            {APP_MODE === 'demo' && <Badge variant="demo" label="Démo" />}
           </div>
           <div>
             <p className="text-[14px] text-ink/80">Code d'invitation</p>

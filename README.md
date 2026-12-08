@@ -2,7 +2,6 @@
 
 Deux apps reliées pour l'accompagnement nutritionnel entre deux consultations :
 **NutriCare Pro** pour le nutritionniste, **NutriCare** pour la personne suivie.
-Données de démonstration uniquement.
 
 ## Adresses
 
@@ -11,11 +10,14 @@ Site en ligne : https://nutricare-sepia.vercel.app
 | Adresse | App |
 |---|---|
 | `/?app=pro` | NutriCare Pro (nutritionniste) |
-| `/?app=patient` | NutriCare (patient) |
-| `/?app=demo` | les deux espaces avec la bascule, pour présenter |
+| `/?app=patient` ou `/` | NutriCare (patient) |
+| `/?app=demo` | présentation : les deux espaces, patients fictifs, rien n'est envoyé au serveur |
 
-Compte de démonstration du nutritionniste : `dr.tokpo@cabinet.bj` / `demo-tokpo`.
-Codes d'invitation de démo : `TKP427` (Awa), `KFA512` (Koffi), `MRD318` (Mariam).
+Les apps Pro et patient démarrent vides : pas de patients fictifs, pas de badge « démo ».
+
+**Compte du nutritionniste** : l'e-mail et le mot de passe ne sont pas dans le code (le dépôt est public).
+Ce sont deux secrets de la fonction Supabase, `NUTRICARE_PRO_EMAIL` et `NUTRICARE_PRO_PASSWORD`.
+Pour changer le mot de passe, change le secret : le compte suit à la connexion suivante.
 
 ## Comment ça marche, sans Figma Make
 
@@ -48,6 +50,12 @@ supabase functions deploy make-server-6873370d --project-ref xxejyipzklpqidwvijj
 ```
 
 `supabase/config.toml` indique que cette fonction se trouve dans `supabase/functions/server`.
+
+Secrets du compte nutritionniste :
+
+```bash
+supabase secrets set NUTRICARE_PRO_EMAIL=... NUTRICARE_PRO_PASSWORD=... --project-ref xxejyipzklpqidwvijjv
+```
 
 ## Organisation du code
 

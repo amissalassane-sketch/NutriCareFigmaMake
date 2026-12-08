@@ -7,6 +7,7 @@ import Switch from '../../components/ui/Switch'
 import { ChoiceChip } from '../patient/meals/MealFlow'
 import { auth } from '../../services/session'
 import { useAppState } from '../../state/AppStateProvider'
+import { APP_MODE } from '../../appMode'
 import { demoNow, shortDate, weekStart } from '../../state/demoData'
 import { difficultyCounts, getPatient, latestCheck, planStatus, weekPercent, weightText } from '../../state/followUp'
 import { Avatar, Field, PageTitle, Panel, PillButton } from './ui'
@@ -162,7 +163,7 @@ function AppointmentDialog({ onClose }: { onClose: () => void }) {
   const { state, dispatch } = useAppState()
   const patients = state.patients.filter((patient) => patient.status !== 'termine')
   const [patientId, setPatientId] = useState(patients[0]?.id ?? '')
-  const [datetime, setDatetime] = useState('2026-11-12T10:00')
+  const [datetime, setDatetime] = useState(() => (APP_MODE === 'demo' ? '2026-11-12T10:00' : `${new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10)}T10:00`))
   return (
     <Dialog
       open

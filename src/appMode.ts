@@ -2,8 +2,8 @@
  * Quelle app afficher. Le même code donne deux apps :
  *   ?app=pro      NutriCare Pro, réservée au nutritionniste
  *   ?app=patient  NutriCare, l'app de la personne suivie
- *   ?app=demo     les deux espaces avec le bouton de bascule (présentation)
- * Le choix est retenu sur l'appareil : une fois ouverte avec ?app=patient,
+ *   ?app=demo     les deux espaces avec le bouton de bascule, données fictives, rien n'est envoyé au serveur
+ * Sans paramètre : l'app patient. Le choix est retenu sur l'appareil : une fois ouverte avec ?app=patient,
  * l'app reste l'app patient même si on la rouvre sans le paramètre.
  */
 export type AppMode = 'demo' | 'pro' | 'patient'
@@ -27,7 +27,7 @@ function detect(): AppMode {
   } catch {
     // Rien de retenu.
   }
-  return 'demo'
+  return 'patient'
 }
 
 export const APP_MODE: AppMode = detect()
