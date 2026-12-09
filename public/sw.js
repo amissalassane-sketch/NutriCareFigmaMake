@@ -6,14 +6,14 @@
  *   reprend d'elle-même au retour du réseau, les données locales restent dans l'app.
  * Changer VERSION pour vider les anciens caches.
  */
-const VERSION = 'nutricare-v2'
+const VERSION = 'nutricare-v3'
 const SHELL = '/index.html'
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(VERSION)
-      .then((cache) => cache.addAll([SHELL, '/icons/icon-192.png', '/favicon.svg']))
+      .then((cache) => cache.addAll([SHELL]))
       .then(() => self.skipWaiting()),
   )
 })
