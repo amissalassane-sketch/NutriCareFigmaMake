@@ -1,10 +1,10 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, Check, Eye, EyeOff } from 'lucide-react'
 import Logo from '../../components/Logo'
 import PrimaryButton from '../../components/ui/PrimaryButton'
 import { useAppState } from '../../state/AppStateProvider'
 import { APP_MODE } from '../../appMode'
-import { PHONE_HINT, auth, normPhone } from '../../services/session'
+import { ApiError, PHONE_HINT, auth, normPhone } from '../../services/session'
 import { CONTACT_EMAIL } from '../../legal/contact'
 import { legalHref } from '../../legal/routes'
 
@@ -107,17 +107,26 @@ function PasswordField({
   hint?: string
 }) {
   return (
-    <div className="relative">
-      <Field label={label} name={name} type={show ? 'text' : 'password'} autoComplete={autoComplete} value={value} onChange={(e) => onChange(e.target.value)} hint={hint} className="!bg-canvas pr-14" />
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-label={show ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-        className={`absolute right-2 flex size-10 items-center justify-center rounded-full text-muted hover:text-ink ${hint ? 'top-[38px]' : 'bottom-2'}`}
-      >
-        {show ? <EyeOff size={20} aria-hidden /> : <Eye size={20} aria-hidden />}
-      </button>
-    </div>
+    <Field
+      label={label}
+      name={name}
+      type={show ? 'text' : 'password'}
+      autoComplete={autoComplete}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      hint={hint}
+      className="!bg-canvas"
+      trailing={
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-label={show ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+          className="flex size-10 items-center justify-center rounded-full text-muted hover:text-ink"
+        >
+          {show ? <EyeOff size={20} aria-hidden /> : <Eye size={20} aria-hidden />}
+        </button>
+      }
+    />
   )
 }
 
@@ -139,26 +148,64 @@ function BackToLogin() {
 }
 
 /**
- * N1b · Mot de passe oublié. Pas d'envoi d'e-mail automatique : l'équipe NutriCare vérifie
- * la demande et donne un code de réinitialisation, valable 7 jours et lié à l'adresse du compte.
+ * N1b · Mot de passe oublié, en libre-service.
+ * 1. L'adresse du compte. 2. Le code à 6 chiffres reçu par e-mail et le nouveau mot de passe.
+ * Un code de l'équipe NutriCare (8 caractères) marche aussi à l'étape 2, en secours.
  */
 function Forgot() {
   const { dispatch } = useAppState()
-  const [code, setCode] = useState('')
+  const [step, setStep] = useState<'email' | 'code'>('email')
   const [email, setEmail] = useState('')
+  const [code, setCode] = useState('')
   const [password, setPassword] = useState('')
   const [show, setShow] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<ReactNode>(null)
+  const [info, setInfo] = useState<string | null>(null)
+  const [wait, setWait] = useState(0)
   const mail = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('NutriCare : mot de passe oublié')}`
+
+  useEffect(() => {
+    if (wait <= 0) return
+    const t = window.setTimeout(() => setWait(wait - 1), 1000)
+    return () => window.clearTimeout(t)
+  }, [wait])
+
+  const send = async () => {
+    if (busy) return
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) return setError('Indiquez l\'adresse e-mail de votre compte.')
+    setBusy(true)
+    setError(null)
+    try {
+      if (APP_MODE !== 'demo') await auth.requestReset(email.trim())
+      setStep('code')
+      setInfo(`Si un compte existe avec ${email.trim()}, un code à 6 chiffres vient de partir. Il est valable 15 minutes. Pensez à regarder dans les courriers indésirables.`)
+      setWait(60)
+    } catch (err) {
+      if (err instanceof ApiError && err.data?.mailDisabled) {
+        setError(
+          <>
+            L'envoi automatique n'est pas encore disponible. Écrivez à{' '}
+            <a href={mail} className="font-bold underline">{CONTACT_EMAIL}</a> pour recevoir un code, puis saisissez-le ici.
+          </>,
+        )
+        setStep('code')
+      } else setError(err instanceof Error ? err.message : 'Erreur inattendue. Réessayez.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const submit = async (e: FormEvent) => {
     e.preventDefault()
+    if (step === 'email') return send()
     if (busy) return
+    if (!code.trim()) return setError('Saisissez le code reçu.')
     if (password.length < MIN_PASSWORD) return setError(`Le mot de passe doit contenir au moins ${MIN_PASSWORD} caractères.`)
     setBusy(true)
     setError(null)
     try {
-      if (APP_MODE !== 'demo') await auth.resetPassword({ code, email, password })
+      if (APP_MODE !== 'demo') await auth.resetPassword({ code: code.trim(), email: email.trim(), password })
       dispatch({ type: 'nutritionistAuth', screen: 'in' })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erreur inattendue. Réessayez.')
@@ -166,20 +213,63 @@ function Forgot() {
       setBusy(false)
     }
   }
+
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-5">
       <BackToLogin />
       <div>
         <h1 className="text-[34px] text-ink md:text-[40px]">Mot de passe oublié</h1>
         <p className="mt-2 text-muted">
-          Écrivez à <a href={mail} className="font-bold text-pine underline">{CONTACT_EMAIL}</a> depuis l'adresse de votre compte. Après vérification, l'équipe NutriCare vous donne un code de réinitialisation, valable 7 jours.
+          {step === 'email'
+            ? 'Indiquez l\'adresse e-mail de votre compte. Vous recevez un code pour choisir un nouveau mot de passe.'
+            : 'Saisissez le code reçu et choisissez votre nouveau mot de passe.'}
         </p>
       </div>
-      <Field label="Code de réinitialisation" name="reset-code" autoComplete="one-time-code" autoCapitalize="characters" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="XXXX-XXXX" className="!bg-canvas font-bold tracking-[0.15em]" />
-      <Field label="Adresse e-mail du compte" name="reset-email" type="email" autoComplete="username" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} className="!bg-canvas" />
-      <PasswordField label="Nouveau mot de passe" name="reset-password" autoComplete="new-password" value={password} onChange={setPassword} show={show} onToggle={() => setShow(!show)} hint={`${MIN_PASSWORD} caractères au moins.`} />
+      <Field
+        label="Adresse e-mail du compte"
+        name="reset-email"
+        type="email"
+        autoComplete="username"
+        inputMode="email"
+        value={email}
+        onChange={(e) => {
+          setEmail(e.target.value)
+          if (step === 'code') setStep('email')
+        }}
+        className="!bg-canvas"
+      />
+      {step === 'code' && (
+        <>
+          {info && (
+            <p role="status" className="rounded-2xl bg-lemon/40 p-4 text-[16px] text-ink">
+              {info}
+            </p>
+          )}
+          <Field
+            label="Code reçu"
+            name="reset-code"
+            autoComplete="one-time-code"
+            inputMode="text"
+            autoCapitalize="characters"
+            value={code}
+            onChange={(e) => setCode(e.target.value.toUpperCase().slice(0, 12))}
+            placeholder="123456"
+            className="!bg-canvas font-bold tracking-[0.12em]"
+          />
+          <PasswordField label="Nouveau mot de passe" name="reset-password" autoComplete="new-password" value={password} onChange={setPassword} show={show} onToggle={() => setShow(!show)} hint={`${MIN_PASSWORD} caractères au moins.`} />
+        </>
+      )}
       {error && <ErrorBox>{error}</ErrorBox>}
-      <PrimaryButton type="submit" icon={Check} label={busy ? 'Vérification…' : 'Changer le mot de passe'} disabled={busy || !code || !email} />
+      {step === 'email' ? (
+        <PrimaryButton type="submit" icon={ArrowRight} label={busy ? 'Envoi…' : 'Recevoir un code'} disabled={busy || !email.trim()} />
+      ) : (
+        <>
+          <PrimaryButton type="submit" icon={Check} label={busy ? 'Vérification…' : 'Changer le mot de passe'} disabled={busy || !code.trim()} />
+          <button type="button" onClick={send} disabled={busy || wait > 0} className="h-11 self-center font-bold text-pine disabled:text-muted">
+            {wait > 0 ? `Renvoyer le code (${wait} s)` : 'Renvoyer le code'}
+          </button>
+        </>
+      )}
     </form>
   )
 }

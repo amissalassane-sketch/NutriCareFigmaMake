@@ -148,6 +148,8 @@ export const auth = {
   pro: async (email: string, password: string) =>
     setToken((await api<{ token: string }>('/auth/pro', { body: { email, password } })).token),
   signup: async (input: ProSignup) => setToken((await api<{ token: string }>('/auth/signup', { body: input })).token),
+  /** Envoie un code à 6 chiffres à l'adresse du compte (si elle existe). */
+  requestReset: (email: string) => api<{ sent: boolean; minutes: number }>('/auth/reset-request', { body: { email } }),
   resetPassword: async (input: { code: string; email: string; password: string }) =>
     setToken((await api<{ token: string }>('/auth/reset', { body: input })).token),
   changeProPassword: (current: string, next: string) => api('/auth/password', { body: { current, next } }),

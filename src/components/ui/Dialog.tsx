@@ -41,7 +41,7 @@ export default function Dialog({
         role="alertdialog"
         aria-modal="true"
         aria-labelledby="dialog-title"
-        className="sheet-up pb-safe relative max-h-[92dvh] w-full overflow-y-auto rounded-t-[32px] bg-canvas px-6 pt-3 outline-none lg:max-w-[480px] lg:animate-none lg:rounded-[32px] lg:p-8"
+        className="sheet-up pb-safe px-page relative max-h-[92dvh] w-full overflow-y-auto rounded-t-[32px] bg-canvas pt-3 outline-none lg:max-w-[480px] lg:animate-none lg:rounded-[32px] lg:p-8"
       >
         <span className="mx-auto block h-1.5 w-12 rounded-full bg-line lg:hidden" aria-hidden />
         <h2 id="dialog-title" className="mt-5 text-[26px] leading-tight text-ink lg:mt-0">

@@ -100,14 +100,7 @@
     overscroll-behavior-y: none;
     min-height: 100svh;
   }
-  /* iPhone : un champ de moins de 16 px fait zoomer toute la page à la saisie */
-  @media (width < 768px) {
-    input,
-    select,
-    textarea {
-      font-size: max(16px, 1em) !important;
-    }
-  }
+  /* iPhone : un champ de moins de 16 px fait zoomer la page. Chaque champ a donc sa taille (16 px au moins). */
 }
 
 /* Panneau qui monte du bas */
@@ -178,5 +171,18 @@
     .nav-icon {
       transition: none;
     }
+  }
+}
+
+/* Impression : seul le bilan de consultation sort, sans l'app autour */
+@media print {
+  #root {
+    display: none !important;
+  }
+  .print-report {
+    display: block !important;
+  }
+  @page {
+    margin: 12mm;
   }
 }

@@ -42,18 +42,35 @@ export function Panel({ className = '', children, ...rest }: { className?: strin
   )
 }
 
-export function Field({ label, hint, ...rest }: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string }) {
+export function Field({
+  label,
+  hint,
+  trailing,
+  ...rest
+}: InputHTMLAttributes<HTMLInputElement> & { label: string; hint?: string; trailing?: ReactNode }) {
   const id = rest.id ?? rest.name ?? label
+  const hintId = hint ? `${id}-hint` : undefined
   return (
-    <label htmlFor={id} className="flex flex-col gap-2">
-      <span className="text-[15px] font-bold text-muted">{label}</span>
-      <input
-        id={id}
-        {...rest}
-        className={`h-14 w-full rounded-2xl border border-transparent bg-white px-4 text-[16px] text-ink outline-none transition placeholder:text-muted/70 focus:border-forest ${rest.className ?? ''}`}
-      />
-      {hint && <span className="text-[14px] text-muted">{hint}</span>}
-    </label>
+    <div className="flex min-w-0 flex-col gap-2">
+      <label htmlFor={id} className="text-[15px] font-bold text-muted">
+        {label}
+      </label>
+      {/* Le bouton à droite (œil du mot de passe) est hors du libellé et centré sur le champ */}
+      <div className="relative">
+        <input
+          id={id}
+          aria-describedby={hintId}
+          {...rest}
+          className={`h-14 w-full min-w-0 rounded-2xl border border-transparent bg-white px-4 text-[16px] leading-normal text-ink outline-none transition placeholder:text-muted/70 focus:border-forest ${trailing ? 'pr-14' : ''} ${rest.className ?? ''}`}
+        />
+        {trailing && <div className="absolute right-2 top-1/2 flex -translate-y-1/2">{trailing}</div>}
+      </div>
+      {hint && (
+        <span id={hintId} className="text-[14px] text-muted">
+          {hint}
+        </span>
+      )}
+    </div>
   )
 }
 

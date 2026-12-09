@@ -1,3 +1,4 @@
+import ShoppingList from './ShoppingList'
 import { ChevronRight, Hand, Moon, Sun, Sunrise, type LucideIcon } from 'lucide-react'
 import MealImage from '../../../components/ui/MealImage'
 import { useAppState, patientIdOf } from '../../../state/AppStateProvider'
@@ -129,6 +130,7 @@ export default function MyPlan() {
           </div>
           <p className="mt-3 text-[16px] text-ink">{portionGestures.map((g) => `${g.food} : ${g.amount}`).join(' · ')}</p>
         </section>
+        <ShoppingList plan={plan} />
       </div>
     </div>
   )
