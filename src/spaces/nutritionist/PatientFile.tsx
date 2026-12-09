@@ -1,5 +1,6 @@
+import ConsultationReport from './ConsultationReport'
 import { useState } from 'react'
-import { CalendarPlus, Check, CookingPot, EyeOff, Flag, MessageCircle, Pencil, Phone, Plus, RotateCcw, ShoppingBasket, Trash2, Users, Wallet, CircleAlert, type LucideIcon } from 'lucide-react'
+import { CalendarPlus, Check, CookingPot, EyeOff, Flag, MessageCircle, Pencil, Phone, Plus, RotateCcw, ShoppingBasket, Trash2, Users, Wallet, CircleAlert, type LucideIcon, FileText } from 'lucide-react'
 import Badge from '../../components/ui/Badge'
 import Dialog from '../../components/ui/Dialog'
 import MealImage from '../../components/ui/MealImage'
@@ -42,6 +43,7 @@ export default function PatientFile() {
   const [endOpen, setEndOpen] = useState(false)
   const [phoneOpen, setPhoneOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
   if (!p) return <p className="text-muted">Patient introuvable.</p>
 
   const settings = state.settings[id]
@@ -78,6 +80,9 @@ export default function PatientFile() {
         <div className="flex flex-wrap gap-2 md:gap-3">
           <PillButton variant="light" onClick={() => dispatch({ type: 'nutritionistGo', page: 'plan', patientId: id })}>
             <Pencil size={18} aria-hidden /> Modifier le plan
+          </PillButton>
+          <PillButton variant="light" onClick={() => setReportOpen(true)}>
+            <FileText size={18} aria-hidden /> Bilan de consultation
           </PillButton>
           {ended ? (
             <PillButton variant="light" onClick={() => dispatch({ type: 'resumeFollowUp', patientId: id })}>
@@ -271,6 +276,7 @@ export default function PatientFile() {
       {noteOpen && <NoteDialog patientId={id} onClose={() => setNoteOpen(false)} />}
       {endOpen && <EndDialog patientId={id} pronoun={pronoun} onClose={() => setEndOpen(false)} />}
       {phoneOpen && <PhoneDialog patientId={id} phone={p.phone} onClose={() => setPhoneOpen(false)} />}
+      {reportOpen && <ConsultationReport patientId={id} onClose={() => setReportOpen(false)} />}
       {deleteOpen && <DeleteDialog patientId={id} name={p.name} onClose={() => setDeleteOpen(false)} />}
     </>
   )

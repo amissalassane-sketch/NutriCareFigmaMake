@@ -2,7 +2,8 @@ import { Hono } from "npm:hono";
 import { cors } from "npm:hono/cors";
 import { logger } from "npm:hono/logger";
 import * as kv from "./kv_store.tsx";
-import { createService, HttpError } from "./logic.tsx";
+import { createService, HttpError, type SendMail } from "./logic.tsx";
+import nodemailer from "npm:nodemailer@6.9.16";
 const app = new Hono();
 
 // Enable logger
@@ -30,10 +31,31 @@ app.get("/make-server-6873370d/health", (c) => {
 // Le compte des secrets est l'administrateur : lui seul crée les codes d'accès des nutritionnistes.
 const email = Deno.env.get("NUTRICARE_PRO_EMAIL");
 const password = Deno.env.get("NUTRICARE_PRO_PASSWORD");
+
+// Envoi des e-mails (codes de mot de passe oublié) par SMTP, en port 465 (TLS direct).
+// Secrets : NUTRICARE_SMTP_USER et NUTRICARE_SMTP_PASS (pour Gmail : un « mot de passe d'application »).
+// Facultatifs : NUTRICARE_SMTP_HOST (smtp.gmail.com par défaut), NUTRICARE_SMTP_FROM.
+const smtpUser = Deno.env.get("NUTRICARE_SMTP_USER");
+const smtpPass = Deno.env.get("NUTRICARE_SMTP_PASS");
+let sendMail: SendMail | undefined;
+if (smtpUser && smtpPass) {
+  const transport = nodemailer.createTransport({
+    host: Deno.env.get("NUTRICARE_SMTP_HOST") || "smtp.gmail.com",
+    port: 465,
+    secure: true,
+    auth: { user: smtpUser, pass: smtpPass.replace(/\s+/g, "") },
+  });
+  const from = Deno.env.get("NUTRICARE_SMTP_FROM") || `NutriCare <${smtpUser}>`;
+  sendMail = async (mail) => {
+    await transport.sendMail({ from, ...mail });
+  };
+}
+
 const service = createService(
   kv,
   Date.now,
   email && password ? { email, password, nutritionistId: "tokpo" } : undefined,
+  { sendMail, appUrl: Deno.env.get("NUTRICARE_APP_URL") || "https://nutricare-sepia.vercel.app" },
 );
 const SESSION_HEADER = "x-nutricare-session";
 
@@ -58,6 +80,8 @@ app.post("/make-server-6873370d/auth/pro", (c) =>
     return service.loginPro(b.email, b.password, ip(c));
   }));
 app.post("/make-server-6873370d/auth/signup", (c) => handle(c, async () => service.signupPro(await body(c), ip(c))));
+app.post("/make-server-6873370d/auth/reset-request", (c) =>
+  handle(c, async () => service.requestPasswordReset((await body(c)).email, ip(c))));
 app.post("/make-server-6873370d/auth/reset", (c) => handle(c, async () => service.resetProPassword(await body(c), ip(c))));
 app.post("/make-server-6873370d/auth/password", (c) =>
   handle(c, async () => {

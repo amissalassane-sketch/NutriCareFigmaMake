@@ -89,6 +89,30 @@ const categories: Record<string, Omit<DifficultyCount, 'count' | 'key'>> = {
   autre: { label: 'Autre difficulté', icon: 'other' },
 }
 
+/** Bilan sur une période : repas suivis, changés, sautés, et raisons données (toutes, triées). */
+export const periodSummary = (state: AppState, patientId: string, days: number) => {
+  const since = demoNow().getTime() - days * DAY
+  const meals = visibleMeals(state, patientId).filter((m) => new Date(m.date).getTime() >= since)
+  const count = (s: ConfirmedMeal['status']) => meals.filter((m) => m.status === s).length
+  const reasons = new Map<string, DifficultyCount>()
+  meals
+    .filter((m) => m.status !== 'suivi' && m.reason)
+    .forEach((m) => {
+      const cat = categories[m.reason!] ?? categories.autre
+      reasons.set(m.reason!, { key: m.reason!, ...cat, count: (reasons.get(m.reason!)?.count ?? 0) + 1 })
+    })
+  const total = meals.length
+  return {
+    total,
+    suivi: count('suivi'),
+    change: count('change'),
+    saute: count('saute'),
+    percent: total ? Math.round((count('suivi') / total) * 100) : null,
+    reasons: [...reasons.values()].sort((a, b) => b.count - a.count),
+    activeDays: new Set(meals.map((m) => new Date(m.date).toDateString())).size,
+  }
+}
+
 /** Difficulté récurrente : même reason au moins 3 fois sur les 7 derniers jours. */
 export const difficultyCounts = (state: AppState, patientId?: string): DifficultyCount[] => {
   const since = demoNow().getTime() - 7 * DAY

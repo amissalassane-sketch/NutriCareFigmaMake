@@ -102,7 +102,7 @@ export default function PlanEditor() {
             <label htmlFor="goal" className="text-[18px] font-bold text-ink">
               Objectif
             </label>
-            <input id="goal" value={plan.goalText} onChange={(e) => dispatch({ type: 'setPlanGoal', patientId, goal: e.target.value })} className="mt-3 h-14 w-full rounded-2xl bg-white px-4 text-ink outline-none focus:ring-2 focus:ring-forest" />
+            <input id="goal" value={plan.goalText} onChange={(e) => dispatch({ type: 'setPlanGoal', patientId, goal: e.target.value })} className="mt-3 h-14 w-full rounded-2xl bg-white px-4 text-[16px] text-ink outline-none focus:ring-2 focus:ring-forest" />
           </section>
 
           <section className="rounded-3xl bg-canvas p-5 md:p-6">
@@ -247,7 +247,7 @@ function OptionForm({ option, isNew, onClose, onSave, onRemove }: { option: Meal
   const [ingredients, setIngredients] = useState<Row[]>(option.ingredients.map((i) => ({ label: i.label, price: String(i.price) })))
   const [portions, setPortions] = useState<Row[]>(option.portions.map((p) => ({ label: p.food, price: p.amount })))
   const total = ingredients.reduce((s, i) => s + (Number(i.price) || 0), 0)
-  const input = 'h-12 min-w-0 rounded-xl bg-white px-3 text-[15px] text-ink outline-none focus:ring-2 focus:ring-forest'
+  const input = 'h-12 min-w-0 rounded-xl bg-white px-3 text-[16px] text-ink outline-none focus:ring-2 focus:ring-forest'
 
   const save = () => {
     onSave({

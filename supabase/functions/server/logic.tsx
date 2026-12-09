@@ -42,11 +42,19 @@ const PIN = "ncauth:pin:";
 const PRO = "ncauth:pro:";
 const ACCESS = "ncauth:access:";
 const RATE = "ncrate:";
+const MAIL_RESET = "ncauth:mailreset:";
 const MAIN = "main";
 const SESSION_DAYS = 30;
 export const MAX_PIN_ATTEMPTS = 3;
 export const ACCESS_CODE_DAYS = 7;
 export const MIN_PASSWORD = 10;
+/** Code reçu par e-mail pour changer de mot de passe : 6 chiffres, 15 minutes, 5 essais. */
+export const MAIL_CODE_MINUTES = 15;
+export const MAX_MAIL_CODE_ATTEMPTS = 5;
+export const MAX_RESET_MAILS_PER_EMAIL = 3;
+
+/** Envoi d'un e-mail (branché sur le SMTP dans index.tsx, remplacé par un faux dans les tests). */
+export type SendMail = (mail: { to: string; subject: string; text: string; html: string }) => Promise<void>;
 
 /**
  * Limites contre les essais au hasard (codes d'invitation, codes d'accès, mot de passe).
@@ -126,7 +134,12 @@ export class HttpError extends Error {
 
 /* ---------- Le service ---------- */
 
-export function createService(kv: Kv, now: () => number = Date.now, adminAccount?: ProAccount) {
+export function createService(
+  kv: Kv,
+  now: () => number = Date.now,
+  adminAccount?: ProAccount,
+  options: { sendMail?: SendMail; appUrl?: string } = {},
+) {
   const adminEmail = adminAccount ? normEmail(adminAccount.email) : "";
   const adminId = adminAccount?.nutritionistId ?? "";
   const isAdmin = (s: Session) => s.role === "pro" && !!adminId && s.nutritionistId === adminId;
@@ -414,10 +427,103 @@ export function createService(kv: Kv, now: () => number = Date.now, adminAccount
       return { token: await proSessionFor(account, mail) };
     },
 
-    /** Mot de passe oublié : un code de réinitialisation donné par l'administrateur, lié à l'e-mail. */
+    /**
+     * Mot de passe oublié, étape 1 : un code à 6 chiffres part par e-mail à l'adresse du compte.
+     * La réponse est la même que le compte existe ou non : personne ne peut tester des adresses.
+     */
+    async requestPasswordReset(email: unknown, ip?: string) {
+      const mail = normEmail(email);
+      if (!validEmail(mail)) throw new HttpError(400, "Adresse e-mail invalide");
+      if (!options.sendMail) {
+        throw new HttpError(503, "L'envoi d'e-mails n'est pas encore activé sur NutriCare.", { mailDisabled: true });
+      }
+      await checkRate("resetmail-ip", ip, MAX_CODE_FAILS_PER_IP);
+      await checkRate("resetmail-mail", mail, MAX_RESET_MAILS_PER_EMAIL);
+      await countFail("resetmail-ip", ip);
+      await countFail("resetmail-mail", mail);
+      const account = await kv.get(PRO + mail);
+      const usable = account && !account.disabled && mail !== adminEmail && account.nutritionistId !== adminId;
+      if (usable) {
+        const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1_000_000).padStart(6, "0");
+        const salt = randomToken();
+        await kv.set(MAIL_RESET + mail, {
+          salt,
+          hash: await hashSecret(code, salt),
+          exp: now() + MAIL_CODE_MINUTES * 60_000,
+          attempts: 0,
+        });
+        const link = options.appUrl ? `${options.appUrl}/?app=pro` : "";
+        try {
+          await options.sendMail({
+            to: mail,
+            subject: `${code} est votre code NutriCare`,
+            text: [
+              "Bonjour,",
+              "",
+              `Voici votre code pour choisir un nouveau mot de passe NutriCare : ${code}`,
+              `Il est valable ${MAIL_CODE_MINUTES} minutes.`,
+              "",
+              "Vous n'avez rien demandé ? Ignorez ce message : votre mot de passe actuel reste valable.",
+              link ? `\n${link}` : "",
+              "",
+              "L'équipe NutriCare",
+            ].join("\n"),
+            html: `<div style="font-family:Arial,sans-serif;font-size:16px;color:#14201b;line-height:1.5;max-width:480px">
+<p>Bonjour,</p>
+<p>Voici votre code pour choisir un nouveau mot de passe NutriCare :</p>
+<p style="font-size:32px;font-weight:bold;letter-spacing:8px;background:#ecf6c9;border-radius:16px;padding:16px 24px;display:inline-block;margin:8px 0">${code}</p>
+<p>Il est valable ${MAIL_CODE_MINUTES} minutes.</p>
+<p style="color:#5b665f">Vous n'avez rien demandé ? Ignorez ce message : votre mot de passe actuel reste valable.</p>
+<p>L'équipe NutriCare</p></div>`,
+          });
+        } catch (error) {
+          await kv.del(MAIL_RESET + mail);
+          console.log("Envoi d'e-mail impossible", error);
+          throw new HttpError(502, "L'e-mail n'a pas pu partir. Réessayez dans quelques minutes.");
+        }
+      }
+      return { sent: true, minutes: MAIL_CODE_MINUTES };
+    },
+
+    /**
+     * Mot de passe oublié, étape 2. Deux sortes de codes :
+     * 6 chiffres reçus par e-mail, ou code de réinitialisation donné par l'équipe NutriCare (8 caractères).
+     */
     async resetProPassword(input: any, ip?: string) {
       const mail = normEmail(input?.email);
       validPassword(input?.password);
+      const digits = typeof input?.code === "string" ? input.code.replace(/\D/g, "") : "";
+      if (digits.length === 6 && normCode(input?.code).length === 6) {
+        await checkRate("access-ip", ip, MAX_CODE_FAILS_PER_IP);
+        const rec = await kv.get(MAIL_RESET + mail);
+        const wrong = async (message = "Code incorrect ou expiré. Demandez-en un nouveau.") => {
+          await countFail("access-ip", ip);
+          throw new HttpError(400, message);
+        };
+        if (!rec || rec.exp < now() || rec.attempts >= MAX_MAIL_CODE_ATTEMPTS) {
+          if (rec) await kv.del(MAIL_RESET + mail);
+          return wrong();
+        }
+        if (!sameText(await hashSecret(digits, rec.salt), rec.hash)) {
+          const attempts = rec.attempts + 1;
+          if (attempts >= MAX_MAIL_CODE_ATTEMPTS) await kv.del(MAIL_RESET + mail);
+          else await kv.set(MAIL_RESET + mail, { ...rec, attempts });
+          return wrong(
+            attempts >= MAX_MAIL_CODE_ATTEMPTS
+              ? "Trop d'essais. Demandez un nouveau code."
+              : `Code incorrect. Encore ${MAX_MAIL_CODE_ATTEMPTS - attempts} essai${MAX_MAIL_CODE_ATTEMPTS - attempts > 1 ? "s" : ""}.`,
+          );
+        }
+        const account = await kv.get(PRO + mail);
+        await kv.del(MAIL_RESET + mail);
+        if (!account || account.disabled) return wrong();
+        const salt = randomToken();
+        await kv.set(PRO + mail, { ...account, salt, hash: await hashSecret(input.password, salt) });
+        await closeSessions(account.nutritionistId);
+        await clearFails("pro-mail", mail);
+        await clearFails("resetmail-mail", mail);
+        return { token: await proSessionFor(account, mail) };
+      }
       const { code, rec } = await useAccess(input?.code, "reset", ip);
       if (rec.email !== mail) {
         await countFail("access-ip", ip);

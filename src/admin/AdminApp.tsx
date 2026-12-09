@@ -95,13 +95,15 @@ function AdminLogin({ onIn }: { onIn: () => void }) {
           <span className="text-[15px] font-bold text-muted">Adresse e-mail</span>
           <input type="email" autoComplete="username" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} className="h-14 rounded-2xl bg-canvas px-4 text-[16px] text-ink outline-none focus:ring-2 focus:ring-forest" />
         </label>
-        <label className="relative flex flex-col gap-2">
-          <span className="text-[15px] font-bold text-muted">Mot de passe</span>
-          <input type={show ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-14 rounded-2xl bg-canvas px-4 pr-14 text-[16px] text-ink outline-none focus:ring-2 focus:ring-forest" />
-          <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'Masquer le mot de passe' : 'Afficher le mot de passe'} className="absolute bottom-2 right-2 flex size-10 items-center justify-center rounded-full text-muted hover:text-ink">
-            {show ? <EyeOff size={20} aria-hidden /> : <Eye size={20} aria-hidden />}
-          </button>
-        </label>
+        <div className="flex flex-col gap-2">
+          <label htmlFor="admin-password" className="text-[15px] font-bold text-muted">Mot de passe</label>
+          <div className="relative">
+            <input id="admin-password" type={show ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="h-14 w-full rounded-2xl bg-canvas px-4 pr-14 text-[16px] text-ink outline-none focus:ring-2 focus:ring-forest" />
+            <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'Masquer le mot de passe' : 'Afficher le mot de passe'} className="absolute right-2 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full text-muted hover:text-ink">
+              {show ? <EyeOff size={20} aria-hidden /> : <Eye size={20} aria-hidden />}
+            </button>
+          </div>
+        </div>
         {error && (
           <p role="alert" className="rounded-2xl bg-peach p-4 text-[16px] text-clay">
             {error}
